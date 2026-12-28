@@ -12,6 +12,7 @@ with psycopg.connect(os.environ["DATABASE_URL"].replace("+asyncpg", "")) as c:
     c.execute(sql.SQL("ALTER ROLE resolve_app PASSWORD {}").format(sql.Literal(pw)))
     c.execute("""
     GRANT USAGE ON SCHEMA public TO resolve_app;
+    GRANT EXECUTE ON FUNCTION public.register_customer(text,text,text) TO resolve_app;
     GRANT SELECT ON accounts,customers,orders,domain_profiles,tickets,policy_chunks,trusted_records,transactions,
         ticket_actions,audit_logs,review_claims,evidence_citations,decisions TO resolve_app;
     GRANT INSERT ON tickets,review_claims,evidence_citations,ticket_actions,transactions,decisions,audit_logs TO resolve_app;

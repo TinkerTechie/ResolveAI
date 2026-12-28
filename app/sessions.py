@@ -135,3 +135,33 @@ async def logout(authorization: str = Header("")):
     _, sid = await identity(authorization)
     await cache("delete", sid)
     return {"signed_out": True}
+
+
+class Signup(Login):
+    model_config = {"extra": "forbid"}
+    password: SecretStr = Field(min_length=15, max_length=128)
+
+
+@router.post("/signup", status_code=201)
+async def signup(body: Signup):
+    from .accounts import encode
+
+    if body.username == "ops":
+        raise HTTPException(409, "Username unavailable")
+    count = await cache(
+        "eval",
+        "local n=redis.call('INCR',KEYS[1]); if n==1 then redis.call('EXPIRE',KEYS[1],60) end; return n",
+        1,
+        "signup:" + desk,
+    )
+    if count > 20 or slot.locked():
+        raise HTTPException(429, "Please retry shortly")
+    async with slot:
+        hashed = await asyncio.to_thread(encode, body.password.get_secret_value())
+    async with engine.begin() as c:
+        created = await run(
+            c, "SELECT register_customer(:u,:d,:h)", u=body.username, d=desk, h=hashed
+        )
+        if not created.scalar():
+            raise HTTPException(409, "Username unavailable")
+    return {"created": True}

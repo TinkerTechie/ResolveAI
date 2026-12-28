@@ -42,3 +42,7 @@ docker compose run --rm verify python -m tests.load
 Keep this deployment local. TLS, MFA, delegated identity administration, access reviews, monitoring credentials and a password recovery process remain deployment work. An interrupted logout clears the browser state but may leave the server session valid until expiry. Agents see desk-wide claims and trace metadata. Review data minimization before onboarding real staff.
 
 Compose enables SQLAlchemy connection reuse only for the API. Budget up to eight connections per ASGI process plus separate worker and maintenance connections. The API waits up to five seconds for an available connection. Keep API_POOL unset in workers because they create new event loops per task.
+
+### Customer signup (005j)
+
+Select Create account at the sign-in screen. Use a lowercase username starting with a letter, 3–48 characters, and a 15–128 character password. Staff provisioning remains operator-only. The database creates a separate customer with risk score 30 to require manual review pending verification. No order is assigned automatically. A trusted merchant must independently verify ownership and associate orders with the generated buyer ID through its own provisioning process. There is no public order linking or email verification yet. The local signup budget is 20 attempts per desk per minute. Run `docker compose run --rm --build verify python -m tests.signup` on disposable data.

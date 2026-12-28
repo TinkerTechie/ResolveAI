@@ -1,14 +1,21 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>ResolveAI • Operations</title><link href="/style.css" rel="stylesheet"><script defer src="/ui.js"></script></head>
-<body><header><div><b>◈ &nbsp; ResolveAI</b> / Operations</div><span>INR · Internal ledger only</span><button id="logout" hidden>Sign out</button></header>
-<section id="welcome"><small>RESOLVEAI · SECURE ACCESS</small><h1>Sign in</h1>
-<form id="login"><label>Username<input id="username" autocomplete="username" required maxlength="48"></label>
-<label>Password<input id="password" type="password" required autocomplete="current-password" maxlength="128"></label>
-<button id="enter">Sign in</button><p role="alert" id="loginError"></p></form></section>
+<body><header><b><i></i>ResolveAI</b><span>INR · Internal ledger only</span><button id="logout" hidden>Sign out</button></header>
+<div id="landing"><section id="welcome">
+<div class="mark" aria-hidden="true">✓</div>
+<h1 id="headline">Welcome back</h1>
+<p id="intro">Sign in to your ResolveAI workspace.</p>
+<div class="tabs"><button id="signin" aria-pressed="true">Sign in</button><button id="signup" aria-pressed="false">Create account</button></div>
+<form id="login">
+<label>Username<input id="username" autocomplete="username" required maxlength="48" placeholder="Enter your username"></label>
+<label>Password<input id="password" type="password" required autocomplete="current-password" maxlength="128" placeholder="Enter your password"></label>
+<label id="repeat" hidden>Confirm password<input id="again" type="password" autocomplete="new-password" placeholder="Repeat your password"></label>
+<p role="alert" id="loginError"></p><button id="enter">Sign in →</button></form>
+</section></div>
 <main hidden><section id="buyerPanel"><small>01 &nbsp; / &nbsp; INTAKE</small><h1>Report an issue</h1>
 <form id="intake">
 <label>Workflow<select id="domain"><option value="commerce">Commerce</option><option value="medical">Medical audit</option><option value="engineering">Engineering audit</option><option value="civic">Civic audit</option></select></label>
-<div id="commerce"><label>Order ID<input id="order" placeholder="DEL-101" required></label>
-<div class="row"><label>Payment<select id="method"><option>UPI</option><option>COD</option></select></label><label>Request<select id="action"><option>refund</option><option>replacement</option></select></label><label>Issue<select id="issue"><option>damaged</option><option>missing</option><option>wrong</option></select></label></div></div>
+<div id="commerce"><label>Order ID<select id="order" required><option value="">Loading orders…</option></select></label>
+<div class="row"><label>Payment<select id="method" disabled><option>UPI</option><option>COD</option></select></label><label>Request<select id="action"><option>refund</option><option>replacement</option></select></label><label>Issue<select id="issue"><option>damaged</option><option>missing</option><option>wrong</option></select></label></div></div>
 <div id="audit" hidden><label>Independent record ID<input id="reference"></label><label>Claims · one field per line<textarea id="facts"></textarea></label><p>Use numbers or yes/no. Only structured claims will be checked.</p></div>
 <label>Message · Hindi, Hinglish or English<textarea id="message" maxlength="2000" placeholder="सामान टूटा है"></textarea></label>
 <label>Optional evidence · 8 MiB<input type="file" id="upload" accept="audio/*,image/png,image/jpeg,application/pdf"></label>

@@ -398,16 +398,53 @@ for (const name of ['approve','reject']) {
   $("opsImport").onclick = () => upload(false);
 })();
 
-let session
+let session, creating=false
+function switchMode(create){
+ creating=create
+ $('signin').setAttribute('aria-pressed',String(!create))
+ $('signup').setAttribute('aria-pressed',String(create))
+ $('headline').textContent=create?'Create account':'Welcome back'
+ $('intro').textContent=create?'Customer signup · Use 15 or more password characters.':'Sign in to your ResolveAI workspace.'
+ $('repeat').hidden=!create
+ $('again').required=create
+ $('password').autocomplete=create?'new-password':'current-password'
+ $('password').minLength=create?15:1
+ $('again').value=$('password').value=$('loginError').textContent=''
+ $('enter').textContent=create?'Create account →':'Sign in →'
+}
+$('signup').onclick=()=>switchMode(true)
+$('signin').onclick=()=>switchMode(false)
+async function orders(){
+ const menu=$('order')
+ try{
+  const rows=await request('my-orders',false)
+  menu.replaceChildren(new Option(rows.length?'Select your order':'No orders linked yet',''))
+  for(const row of rows)menu.add(new Option(row.id,row.id))
+  menu.onchange=()=>{$('method').value=rows.find(x=>x.id===menu.value)?.method||'UPI';submitKey=null}
+  if(!rows.length)add($('commerce'),'p','Ask the merchant to link your orders after verifying ownership.')
+ }catch(e){menu.replaceChildren(new Option('Orders unavailable. Sign in again.',''))}
+}
 $('login').onsubmit=async e=>{
  e.preventDefault()
  $('enter').disabled=true
  $('loginError').textContent=''
  try{
-  const r=await fetch('/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},
+  if(creating && $('again').value!==$('password').value)throw Error('Passwords do not match.')
+ $('signup').disabled=$('signin').disabled=true
+ const r=await fetch(creating?'/api/auth/signup':'/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},
    body:JSON.stringify({username:val('username'),password:$('password').value}),cache:'no-store'})
+  if(r.status===409)throw Error('Username unavailable. Choose another.')
+  if(r.status===422)throw Error('Use 3–48 lowercase letters, digits, dots, underscores or hyphens. Start with a letter.')
   if(!r.ok)throw Error(r.status===429?'Login busy or too many attempts. Try again shortly.':r.status===401?'Invalid username or password.':'Sign-in unavailable. Please retry.')
+  if(creating){
+   switchMode(false)
+   $('intro').textContent='Account created. Sign in with your new password.'
+   $('password').focus()
+   return
+  }
   session=await r.json()
+  $('landing').hidden=true
+  if(session.role==='customer')orders()
   const buyer=session.role==='customer'
   $('welcome').hidden=true
   $('logout').hidden=false
@@ -420,7 +457,7 @@ $('login').onsubmit=async e=>{
   setTimeout(()=>location.reload(),session.expires_in*1000)
   if(!buyer)$('opsConnect').click()
  }catch(err){$('loginError').textContent=err.message}
- finally{$('password').value='';$('enter').disabled=false}
+ finally{$('signup').disabled=$('signin').disabled=false;$('again').value=$('password').value='';$('enter').disabled=false}
 }
 $('logout').onclick=async()=>{
  document.body.replaceChildren()

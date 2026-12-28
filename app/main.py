@@ -359,3 +359,17 @@ async def metrics(role: Role):
             f"# TYPE resolveai_{k} gauge\nresolveai_{k} {v}\n" for k, v in row.items()
         )
     )
+
+
+@api.get("/api/my-orders")
+async def my_orders(role: Role):
+    if role[0] != "customer":
+        raise HTTPException(403)
+    async with engine.connect() as c:
+        rows = await run(
+            c,
+            """SELECT id, method FROM orders
+            WHERE owner_id=:buyer AND NOT resolved ORDER BY delivered DESC,id""",
+            buyer=role[1],
+        )
+        return [dict(row._mapping) for row in rows]
