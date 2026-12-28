@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field, SecretStr
 from redis.asyncio import Redis
 from redis.exceptions import RedisError
 
-from .accounts import matches
+from .accounts import CUSTOMER_MIN, matches
 from .db import engine, run
 
 router = APIRouter(prefix="/api/auth")
@@ -139,7 +139,7 @@ async def logout(authorization: str = Header("")):
 
 class Signup(Login):
     model_config = {"extra": "forbid"}
-    password: SecretStr = Field(min_length=15, max_length=128)
+    password: SecretStr = Field(min_length=CUSTOMER_MIN, max_length=128)
 
 
 @router.post("/signup", status_code=201)
@@ -157,7 +157,7 @@ async def signup(body: Signup):
     if count > 20 or slot.locked():
         raise HTTPException(429, "Please retry shortly")
     async with slot:
-        hashed = await asyncio.to_thread(encode, body.password.get_secret_value())
+        hashed = await asyncio.to_thread(encode, body.password.get_secret_value(), "customer")
     async with engine.begin() as c:
         created = await run(
             c, "SELECT register_customer(:u,:d,:h)", u=body.username, d=desk, h=hashed

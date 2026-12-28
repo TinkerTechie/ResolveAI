@@ -404,11 +404,11 @@ function switchMode(create){
  $('signin').setAttribute('aria-pressed',String(!create))
  $('signup').setAttribute('aria-pressed',String(create))
  $('headline').textContent=create?'Create account':'Welcome back'
- $('intro').textContent=create?'Customer signup · Use 15 or more password characters.':'Sign in to your ResolveAI workspace.'
+ $('intro').textContent=create?'Customer signup · Use at least 8 characters.':'Sign in to your ResolveAI workspace.'
  $('repeat').hidden=!create
  $('again').required=create
  $('password').autocomplete=create?'new-password':'current-password'
- $('password').minLength=create?15:1
+ $('password').minLength=create?8:1
  $('again').value=$('password').value=$('loginError').textContent=''
  $('enter').textContent=create?'Create account →':'Sign in →'
 }
@@ -429,6 +429,7 @@ $('login').onsubmit=async e=>{
  $('enter').disabled=true
  $('loginError').textContent=''
  try{
+ if(creating && Array.from($('password').value).length<8)throw Error('Use at least 8 characters.')
   if(creating && $('again').value!==$('password').value)throw Error('Passwords do not match.')
  $('signup').disabled=$('signin').disabled=true
  const r=await fetch(creating?'/api/auth/signup':'/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},

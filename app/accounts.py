@@ -18,9 +18,13 @@ def digest(password, salt):
     )
 
 
-def encode(password):
-    if not 15 <= len(password) <= 128:
-        raise ValueError("Use 15 to 128 characters")
+CUSTOMER_MIN = 8
+
+
+def encode(password, role=None):
+    minimum = CUSTOMER_MIN if role == "customer" else 15
+    if not minimum <= len(password) <= 128:
+        raise ValueError(f"Use {minimum} to 128 characters")
     salt = secrets.token_bytes(16)
     return base64.b64encode(salt + digest(password, salt)).decode()
 
@@ -46,8 +50,21 @@ def manage():
         pw = getpass.getpass("New password: ")
         if pw != getpass.getpass("Repeat password: "):
             parser.error("Passwords differ")
-        hashed = encode(pw)
     with psycopg.connect(os.environ["DATABASE_URL"].replace("+asyncpg", "")) as c:
+        if a.action != "disable":
+            role = a.role
+            if a.action == "reset":
+                row = c.execute(
+                    "SELECT access_role FROM accounts WHERE username=%s AND desk=%s FOR UPDATE",
+                    (a.username, desk),
+                ).fetchone()
+                if not row:
+                    parser.error("Unknown account")
+                role = row[0]
+            try:
+                hashed = encode(pw, role)
+            except ValueError as error:
+                parser.error(str(error))
         if a.action == "create":
             if (
                 a.buyer

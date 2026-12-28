@@ -11,7 +11,7 @@ docker compose up --build -d
 docker compose run --rm verify python -m app.accounts create aparna --role admin
 ```
 
-Choose a unique 15–128 character password at the hidden prompts. Open http://localhost:8080 and sign in. The CLI requires trusted operator access to Docker and database-owner privileges. No browser account can create users. Each username is permanent. Reset re-enables an account and invalidates prior sessions.
+Choose a unique password of 8–128 characters for customers or 15–128 for staff at the hidden prompts. Open http://localhost:8080 and sign in. The CLI requires trusted operator access to Docker and database-owner privileges. No browser account can create users. Each username is permanent. Reset re-enables an account and invalidates prior sessions.
 
 ```sh
 docker compose run --rm verify python -m app.accounts create support1 --role agent
@@ -45,4 +45,4 @@ Compose enables SQLAlchemy connection reuse only for the API. Budget up to eight
 
 ### Customer signup (005j)
 
-Select Create account at the sign-in screen. Use a lowercase username starting with a letter, 3–48 characters, and a 15–128 character password. Staff provisioning remains operator-only. The database creates a separate customer with risk score 30 to require manual review pending verification. No order is assigned automatically. A trusted merchant must independently verify ownership and associate orders with the generated buyer ID through its own provisioning process. There is no public order linking or email verification yet. The local signup budget is 20 attempts per desk per minute. Run `docker compose run --rm --build verify python -m tests.signup` on disposable data.
+Select Create account at the sign-in screen. Use a lowercase username starting with a letter, 3–48 characters, and an 8–128 character password. Staff provisioning remains operator-only. The database creates a separate customer with risk score 30 to require manual review pending verification. No order is assigned automatically. A trusted merchant must independently verify ownership and associate orders with the generated buyer ID through its own provisioning process. There is no public order linking or email verification yet. The local signup budget is 20 attempts per desk per minute. Run `docker compose run --rm --build verify python -m tests.signup` on disposable data.
