@@ -1,0 +1,16 @@
+.env
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+
+.env
+.venv/
+__pycache__/
+*.pyc
+.DS_Store
+.operations-backup/
+*.pre-approval
+*.bundle
+fix_approval.py

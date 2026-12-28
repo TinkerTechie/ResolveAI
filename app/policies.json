@@ -1,0 +1,7 @@
+{
+"commerce-v1":"Verified damaged, missing or wrong orders within 7 days qualify for replacement or original UPI refund. Low risk only. Maximum INR 2000 for automation.",
+"commerce-cod":"COD cash orders support replacement only. Never refund to another payment method.",
+"medical-v1":"Compare stated invoice totals with independent itemized billing evidence. Refer discrepancies to a human reviewer.",
+"engineering-v1":"Compare inspection readings with a signed site record. Escalate inconsistencies to an engineer.",
+"civic-v1":"Compare completion claims with an independent field record. Require officer review."
+}

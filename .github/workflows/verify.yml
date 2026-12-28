@@ -1,0 +1,23 @@
+name: Verify ResolveAI
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg tesseract-ocr tesseract-ocr-hin
+      - run: uv run --frozen --python 3.12 python -m pytest -q
+      - run: node --check web/ui.js
+      - run: python3 env_init.py && docker compose config -q
+      - run: docker compose up --build -d
+      - run: docker compose run --rm verify python -m tests.integration
+      - run: docker compose run --rm verify python -m tests.rollback
+      - run: docker compose run --rm verify python -m evals.run
+      - run: docker compose run --rm verify python -m tests.live
+      - run: curl --fail http://localhost:8080/
+      - if: always()
+        run: docker compose down

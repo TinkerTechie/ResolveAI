@@ -1,0 +1,58 @@
+*{box-sizing:border-box}body{margin:0;background:#f2f4f7;color:#172c37;font:15px/1.5 system-ui}header,.row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}header{background:#112935;color:#d8eeec;padding:18px 5vw}header b{font-size:21px;letter-spacing:-.8px;color:white;margin-right:12px}header span,small{font:12px monospace;letter-spacing:1px}main{max-width:1340px;margin:auto;display:grid;grid-template-columns:1fr 1.15fr;padding:3vw;gap:22px}section{min-width:0;background:white;border:1px solid #dce4ec;border-radius:16px;padding:clamp(18px,3vw,36px)}small{color:#007369}h1{margin:4px 0 18px;letter-spacing:-1px}label{display:block;font-size:13px;font-weight:600;flex:1;margin:10px 0}.row>*{min-width:100px;flex:1}input,select,textarea,button{font:inherit;font-size:14px;color:inherit;border:1px solid #d2dee3;background:white;width:100%;padding:11px;border-radius:8px;margin:4px 0}textarea{min-height:76px}button{background:#006c62;color:white;border:none;cursor:pointer;font-weight:600}button:hover{background:#08483f}button:disabled{opacity:.55}#reject{background:#903d31}p,pre{font-size:13px;color:#4f6572;overflow-wrap:anywhere;white-space:pre-wrap}article,#conversation:not(:empty){padding:16px;margin-top:16px;background:#f2f7f7;border-radius:12px;overflow-wrap:anywhere}details{margin:12px 0;border-top:1px solid #cbdcdc;padding-top:10px}summary{cursor:pointer}#error{color:#a63525}#tid{flex:3}@media(max-width:840px){main{grid-template-columns:1fr}}
+
+#ops {
+  margin: 24px auto 0;
+  width: 94%;
+  max-width: 1260px;
+}
+#ops .row > button {
+  flex: 0 1 160px;
+}
+#ops .row > div {
+  flex: 2;
+}
+#opsCards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(115px, 1fr));
+  gap: 9px;
+  margin-top: 18px;
+}
+#opsCards div {
+  background: #edf6f5;
+  border-radius: 10px;
+  padding: 12px;
+}
+#opsCards strong {
+  display: block;
+  font-size: 20px;
+  overflow-wrap: anywhere;
+}
+#opsCards small {
+  letter-spacing: 0;
+}
+.opsScroll {
+  overflow: auto;
+}
+#ops table {
+  width: 100%;
+  text-align: left;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+#ops td,
+#ops th {
+  padding: 9px;
+  border-bottom: 1px solid #dce4ec;
+}
+#ops th {
+  background: #112935;
+  color: white;
+  font-weight: 500;
+}
+#opsNote {
+  font-weight: bold;
+  color: #925315;
+}
+#opsPage {
+  text-align: center;
+}

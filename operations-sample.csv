@@ -1,0 +1,6 @@
+claim_id,order_id,complaint,issue,action,method
+CASE-001,BLR-102,packet tuta hai,damaged,replacement,COD
+CASE-002,PUN-103,सामान नहीं मिला,missing,refund,UPI
+CASE-003,MUM-104,broken,damaged,refund,UPI
+CASE-004,HYD-105,wrong item,wrong,refund,UPI
+CASE-005,LKO-106,packet phata hua hai,damaged,replacement,COD

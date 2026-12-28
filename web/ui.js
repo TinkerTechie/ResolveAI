@@ -1,0 +1,394 @@
+const $=id=>document.getElementById(id),val=id=>$(id).value.trim()
+function add(root,tag,value){const n=document.createElement(tag);n.textContent=value;root.append(n);return n}
+function failure(e){$('error').textContent=e.message}
+async function request(path,admin=true,body,key){
+ const token=val(admin?'admin':'customer')
+ if(!token)throw Error('Enter the relevant access token first.')
+ const headers={Authorization:'Bearer '+token}
+ if(key)headers['Idempotency-Key']=key
+ if(typeof body==='string')headers['Content-Type']='application/json'
+ const res=await fetch('/api/'+path,{method:body?'POST':'GET',headers,body,cache:'no-store'})
+ if(!res.ok)throw Error(res.status+' · '+(await res.json().catch(()=>({}))).detail)
+ return path.endsWith('attachment')?res.blob():res.json()
+}
+$('domain').onchange=()=>{
+ const d=val('domain'),commerce=d==='commerce'
+ $('commerce').hidden=!commerce;$('audit').hidden=commerce;$('order').required=commerce
+ $('reference').required=$('facts').required=!commerce
+ $('facts').placeholder={medical:'bill_inr=1450',engineering:'depth_mm=100',civic:'complete=yes'}[d]||''
+}
+let submitKey,customerTimer,traceTimer,current,decisionKey
+$('intake').oninput=()=>submitKey=null
+$('intake').onsubmit=async e=>{
+ e.preventDefault();$('send').disabled=true
+ try{
+ const p={domain:val('domain'),message:val('message')}
+ if(p.domain==='commerce')Object.assign(p,{order_id:val('order'),issue:val('issue'),method:val('method'),action:val('action')})
+ else{
+ p.reference=val('reference');p.facts={}
+ for(const line of val('facts').split('\n')){
+ const parts=line.split('=').map(x=>x.trim())
+ if(parts.length!==2||parts[0] in p.facts)throw Error('Use a unique field=value on each line.')
+ p.facts[parts[0]]=parts[1]
+ }}
+ const form=new FormData();form.set('payload',JSON.stringify(p))
+ if($('upload').files.length)form.set('file',$('upload').files[0])
+ submitKey??=crypto.randomUUID()
+ const {id}=await request('tickets',false,form,submitKey)
+ clearInterval(customerTimer)
+ const panel=$('conversation');panel.replaceChildren();add(panel,'b',p.message||p.domain);add(panel,'p',id)
+ const reply=add(panel,'p','Queued…')
+ async function poll(){try{const r=await request('tickets/'+id,false);reply.textContent='Request · '+r.state;if(r.state!=='queued')clearInterval(customerTimer)}catch(e){clearInterval(customerTimer);reply.textContent=e.message}}
+ customerTimer=setInterval(poll,2500);poll()
+ $('tid').value=id;if(val('admin'))watch()
+ }catch(e){$('conversation').textContent=e.message}finally{$('send').disabled=false}
+}
+$('queue').onclick=async()=>{try{
+ const list=await request('review');$('pending').replaceChildren()
+ if(!list.length)add($('pending'),'p','Queue is empty.')
+ for(const r of list)add($('pending'),'button',r.domain+' · '+r.id).onclick=()=>{$('tid').value=r.id;watch()}
+}catch(e){failure(e)}}
+function watch(){
+    reason.value = '';
+    updateChoices();
+    feedback('');
+    
+ clearInterval(traceTimer)
+ const id=val('tid');current=id;decisionKey=null;$('controls').hidden=true;$('error').textContent=''
+ async function poll(){
+ try{
+ const r=await request('tickets/'+encodeURIComponent(id))
+ if(current!==id)return
+ if(!r.logs)throw Error('Use a reviewer token.')
+ const root=$('report');root.replaceChildren()
+ add(root,'b',r.domain+' / '+r.state);add(root,'p',id)
+ const p=r.packet
+ if(p){
+ add(root,'h3',[p.reference,p.action,p.amount?'₹'+p.amount:null].filter(Boolean).join(' · '))
+ add(root,'p',p.reasons.join(' · ')||'Eligible under deterministic rules')
+ for(const c of p.claims){
+ add(root,'b',c.verification_status+' · '+c.claim)
+ for(const ref of c.citations)add(root,'p','['+ref.id+'] '+ref.body)
+ }
+ if(Object.keys(p.media).length){
+ add(root,'pre',JSON.stringify(p.media,null,2))
+ add(root,'button','Download restricted evidence').onclick=async()=>{try{const b=await request('tickets/'+id+'/attachment');const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='evidence.bin';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}catch(e){failure(e)}}
+ }}
+ for(const log of r.logs){
+ const d=add(root,'details','');add(d,'summary',log.event+' · '+log.latency_ms+' ms · cache '+log.cache)
+ add(d,'pre',log.sql_digests.map(x=>x.sql+'\n'+x.digest).join('\n\n'))
+ }
+ $('controls').hidden=r.state!=='review'
+    if(r.state==='review' && !reason.disabled) updateChoices()
+    
+ $('approve').textContent=r.domain==='commerce'?'Approve remedy':'Accept audit record'
+ if(r.state!=='queued')clearInterval(traceTimer)
+ }catch(e){clearInterval(traceTimer);failure(e)}
+ }
+ traceTimer=setInterval(poll,2500);poll()
+}
+$('watch').onclick=watch
+$('admin').oninput=()=>{clearInterval(traceTimer);current=null;$('report').replaceChildren();$('pending').replaceChildren();$('controls').hidden=true}
+
+const decisionFeedbackV1 = document.createElement('p');
+
+decisionFeedbackV1.setAttribute('role','status');
+$('controls').after(decisionFeedbackV1);
+
+const reason = $('reason');
+
+reason.prepend(new Option('Choose a finding...', ''));
+reason.value = '';
+
+function feedback(message, color = '#006c62') {
+    decisionFeedbackV1.textContent = message;
+    decisionFeedbackV1.style.color = color;
+    decisionFeedbackV1.style.fontWeight = 'bold';
+}
+
+function updateChoices() {
+    const valid = ['confirmed','exception'].includes(reason.value);
+
+    $('approve').disabled = !valid;
+
+    $('reject').disabled = !['insufficient','conflict']
+        .includes(reason.value);
+
+    if (valid) {
+        feedback('Approval enabled. Verify evidence before approving.');
+    } else if (reason.value) {
+        feedback('Rejection enabled.', '#b45309');
+    } else {
+        feedback('Select a reviewer finding first.');
+    }
+}
+
+reason.onchange = updateChoices;
+
+$('admin').addEventListener('input', () => feedback(''));
+
+for (const name of ['approve','reject']) {
+
+    $(name).onclick = async () => {
+
+        const id = current;
+        const approve = name === 'approve';
+        const note = reason.value;
+
+        if (!id || id !== val('tid')) {
+            return feedback('Inspect the ticket first.', 'red');
+        }
+
+        if ($(name).disabled) return;
+
+        if (!confirm(name + ' ticket ' + id + '?')) return;
+
+        $('approve').disabled = true;
+        $('reject').disabled = true;
+        reason.disabled = true;
+
+        feedback('Processing decision...');
+
+        try {
+            decisionKey ??= crypto.randomUUID();
+
+            const result = await request(
+                'tickets/' + id + '/decision',
+                true,
+                JSON.stringify({
+                    approve: approve,
+                    note: note
+                }),
+                decisionKey
+            );
+
+            if (current !== id) return;
+
+            watch();
+
+            if (result.state === 'closed') {
+                feedback('✅ Approval successful. Ticket closed.');
+            } else if (result.state === 'rejected') {
+                feedback('✅ Ticket rejected successfully.');
+            } else if (result.state === 'blocked') {
+                feedback('⚠️ Action blocked by business rules.', 'red');
+            } else {
+                feedback('Server status: ' + result.state);
+            }
+
+        } catch (e) {
+            if (current === id) {
+                updateChoices();
+                feedback('❌ ' + e.message, 'red');
+            }
+        } finally {
+            reason.disabled = false;
+        }
+    };
+}
+
+
+
+(() => {
+  const home = document.querySelector("main");
+  const panel = document.createElement("section");
+  panel.id = "ops";
+  panel.innerHTML = `
+<div class="row"><div><small>COMMERCE · OPERATIONS</small><h1>Complaint overview</h1></div>
+<button id="opsConnect">Load dashboard</button></div>
+<p>Enter the reviewer token below, then load the dashboard. All figures cover the selected batch or all commerce tickets for this account.</p>
+<div class="row"><input aria-label="Choose complaints CSV" id="opsFile" type="file" accept=".csv"><button id="opsPreview">Validate CSV</button><button disabled id="opsImport">Import now</button></div>
+<p id="opsNote" role="status"></p>
+<div hidden id="opsData"><div class="row"><select id="opsBatch" aria-label="Select batch"></select>
+<select id="opsState" aria-label="Filter status"><option value="">All states</option><option>queued</option><option>review</option><option>closed</option><option>blocked</option><option>rejected</option></select></div>
+<div id="opsCards"></div><p id="opsIssues"></p>
+<div class="opsScroll"><table><thead><tr><th>Order</th><th>Issue</th><th>Requested</th><th>State</th><th>Result or review reason</th><th>Evidence</th></tr></thead><tbody id="opsRows"></tbody></table></div>
+<div class="row"><button id="opsPrev">Previous</button><p id="opsPage"></p><button id="opsNext">Next</button></div></div>`;
+  home.before(panel);
+  let timer,
+    offset = 0,
+    batch = "",
+    checked = null,
+    revision = 0;
+  const note = (s) => ($("opsNote").textContent = s);
+  function reset() {
+    revision++;
+    clearInterval(timer);
+    checked = null;
+    $("opsImport").disabled = true;
+    $("opsData").hidden = true;
+    note("");
+    batch = "";
+    offset = 0;
+  }
+  $("admin").addEventListener("input", reset);
+  $("opsFile").onchange = () => {
+    checked = null;
+    $("opsImport").disabled = true;
+    note("");
+  };
+  async function refresh() {
+    const mine = ++revision;
+    try {
+      const params = new URLSearchParams({
+        batch,
+        state: val("opsState"),
+        offset,
+      });
+      const r = await request("operations?" + params);
+      if (mine !== revision) return;
+      $("opsData").hidden = false;
+      const select = $("opsBatch");
+      select.replaceChildren(new Option("All commerce tickets", ""));
+      for (const b of r.batches)
+        select.add(
+          new Option(
+            new Date(b.created).toLocaleString("en-IN") +
+              " · " +
+              b.n +
+              " rows · " +
+              b.id.slice(0, 8),
+            b.id,
+          ),
+        );
+      if (batch && !r.batches.some((b) => b.id === batch))
+        select.add(new Option(batch.slice(0, 8), batch));
+      select.value = batch;
+      const c = r.counts;
+      const cards = $("opsCards");
+      cards.replaceChildren();
+      for (const [k, v] of Object.entries({
+        Total: c.total,
+        Queued: c.queued,
+        "Needs review": c.review,
+        Closed: c.closed,
+        Automatic: c.automatic,
+        Blocked: c.blocked,
+        Rejected: c.rejected,
+        Replacements: c.replacements,
+        "Mock refunds": "₹" + c.refunded,
+      })) {
+        const el = add(cards, "div", "");
+        add(el, "small", k);
+        add(el, "strong", v);
+      }
+      $("opsIssues").textContent =
+        "Reported issues   ·   " +
+        (r.issues.map((x) => x.issue + " " + x.n).join("   /   ") || "None");
+      const rows = $("opsRows");
+      rows.replaceChildren();
+      for (const t of r.tickets) {
+        const tr = add(rows, "tr", "");
+        for (const v of [
+          t.order_id,
+          t.issue,
+          t.requested,
+          t.state,
+          t.remedy || t.reasons?.join(", ") || "—",
+        ])
+          add(tr, "td", v);
+        add(add(tr, "td", ""), "button", "Inspect").onclick = () => {
+          $("tid").value = t.id;
+          watch();
+          $("report").scrollIntoView({ behavior: "smooth" });
+        };
+      }
+      const total = val("opsState") ? c[val("opsState")] : c.total;
+      if (offset && offset >= total) {
+        offset = 0;
+        return refresh();
+      }
+      $("opsPage").textContent = total
+        ? offset + 1 + "–" + (offset + r.tickets.length) + " of " + total
+        : "No matching tickets";
+      $("opsPrev").disabled = offset === 0;
+      $("opsNext").disabled = offset + 50 >= total;
+    } catch (e) {
+      if (mine === revision) {
+        reset();
+        note(e.message);
+      }
+    }
+  }
+  function connect() {
+    clearInterval(timer);
+    refresh();
+    timer = setInterval(refresh, 8000);
+  }
+  $("opsConnect").onclick = connect;
+  $("opsPrev").onclick = () => {
+    offset = Math.max(0, offset - 50);
+    refresh();
+  };
+  $("opsNext").onclick = () => {
+    offset += 50;
+    refresh();
+  };
+  $("opsState").onchange = () => {
+    offset = 0;
+    refresh();
+  };
+  $("opsBatch").onchange = () => {
+    batch = val("opsBatch");
+    offset = 0;
+    refresh();
+  };
+  async function upload(preview) {
+    const file = $("opsFile").files[0];
+    if (!file || file.size > 4000000)
+      return note("Choose a UTF-8 CSV up to 4 MB.");
+    $("opsPreview").disabled =
+      $("opsImport").disabled =
+      $("opsFile").disabled =
+        true;
+    try {
+      const hash = Array.from(
+        new Uint8Array(
+          await crypto.subtle.digest("SHA-256", await file.arrayBuffer()),
+        ),
+        (x) => x.toString(16).padStart(2, "0"),
+      ).join("");
+      if (
+        !preview &&
+        (checked !== hash ||
+          !confirm(
+            "Queue these complaints? Eligible orders may receive automatic mock refunds or replacements.",
+          ))
+      )
+        return;
+      const content = new FormData();
+      content.set("file", file);
+      const result = await request(
+        "operations/import?preview=" + preview,
+        true,
+        content,
+        hash,
+      );
+      checked = preview && result.new ? hash : null;
+      note(
+        result.total +
+          " valid · " +
+          result.new +
+          (preview ? " new" : " queued") +
+          " · " +
+          result.existing +
+          " already imported. " +
+          (!preview ? "Processing may take a minute or more." : ""),
+      );
+      if (!preview || !result.new) {
+        batch = result.batch;
+        offset = 0;
+        $("opsState").value = "";
+        connect();
+      }
+    } catch (e) {
+      checked = null;
+      note(e.message);
+    } finally {
+      $("opsPreview").disabled = $("opsFile").disabled = false;
+      $("opsImport").disabled = !checked;
+    }
+  }
+  $("opsPreview").onclick = () => upload(true);
+  $("opsImport").onclick = () => upload(false);
+})();
