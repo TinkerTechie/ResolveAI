@@ -30,7 +30,7 @@ async def analyze(key):
         }
 
 
-async def execute(c, t, decision=None):
+async def execute(c, t, decision=None, reviewer="ops"):
     p = t["payload"]
     domain = t["domain"]
     adapter = registry[domain]
@@ -120,7 +120,7 @@ async def execute(c, t, decision=None):
             return {"state": "blocked"}
         return {
             "state": await settle(
-                c, t, current, "auto" if decision is None else "reviewer:ops"
+                c, t, current, "auto" if decision is None else "reviewer:" + reviewer
             )
         }
 

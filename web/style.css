@@ -56,3 +56,45 @@
 #opsPage {
   text-align: center;
 }
+[hidden]{display:none!important}
+#welcome{max-width:420px;margin:10vh auto;padding:32px}
+#welcome button{width:100%;margin-top:16px}
+#loginError{color:#aa3029}
+main{grid-template-columns:1fr;max-width:960px}
+
+/* Frosted workspace */
+body{min-height:100vh;color:#202343;background:radial-gradient(ellipse at 85% 10%,#ffdfd2,transparent 47%),radial-gradient(ellipse at 10% 96%,#9ce4fc,transparent 55%),linear-gradient(125deg,#c1b9ff,#f8f5ff 48%,#afa4ff);background-attachment:fixed}
+body:before,body:after{content:"";position:fixed;z-index:-1;pointer-events:none;width:78vw;height:38vw;border-radius:50%;transform:rotate(-38deg);background:linear-gradient(175deg,#ffffff88,#a99cff55 35%,#6353e4aa 57%,#86cfff99 82%,#fff8);box-shadow:inset 0 3px 6px #fff9,0 22px 80px #6a49e638}
+body:before{top:19%;left:-43%}
+body:after{bottom:5%;right:-40%;transform:rotate(-48deg);background:linear-gradient(5deg,#fff9,#8670fdab 39%,#f6acda88 70%,#fff9)}
+header{background:transparent;color:inherit;padding:22px 5vw}
+header b{display:flex;align-items:center;gap:12px;color:inherit;letter-spacing:-1px;font-size:23px}
+header i,.mark{background:linear-gradient(135deg,#9279ff,#4931c3);box-shadow:0 8px 22px #4931c333,inset 0 1px 2px #fff9}
+header i{width:24px;height:24px;border-radius:7px;transform:rotate(45deg);border:4px double #ffffffcf}
+header span{letter-spacing:0;font:500 13px system-ui}
+#logout{width:auto;padding:10px 18px;overflow-wrap:anywhere}
+#landing{min-height:calc(100svh - 86px);display:grid;place-items:center;padding:18px 16px 8vh}
+section{border:1px solid #ffffffdb;background:#ffffffe0;box-shadow:0 28px 76px #3a2b8b24,inset 0 1px 2px white;border-radius:26px}
+@supports(backdrop-filter:blur(1px)){section{background:#ffffff8f;backdrop-filter:blur(30px) saturate(135%)}}
+#welcome{margin:0;width:min(100%,442px);max-width:none;padding:clamp(22px,5vw,40px)}
+.mark{margin:0 auto 18px;width:52px;height:52px;border-radius:17px;color:white;text-align:center;font:bold 30px/52px system-ui}
+#welcome h1,#intro{text-align:center;margin:0}
+#intro{margin:6px 0 24px;font-size:14px;color:#545372}
+.tabs{display:flex;background:#68619414;border-radius:15px;padding:4px;margin-bottom:22px}
+.tabs button{background:none;color:#55536f;box-shadow:none}
+.tabs button[aria-pressed=true]{background:#fffffff0;color:#4633b6;box-shadow:0 2px 7px #44317b1c}
+#welcome .tabs button{margin:0;padding:10px 2px}
+button{background:linear-gradient(115deg,#7355ec,#503ac7);border-radius:12px;box-shadow:0 4px 12px #4631af1a}
+button:hover{background:#4531ad}
+input,select,textarea{padding:13px;border-radius:12px;border:1px solid #9994bf55;background:#ffffffb8;font-weight:400}
+:focus-visible{outline:3px solid #6443d1;outline-offset:2px}
+#enter{padding:14px;font-size:15px}
+small{color:#5038b6}
+#opsCards div,article,#conversation:not(:empty){background:#ffffffad}
+#ops th{background:#39305e}
+#ops td{border-color:#59529126}
+@media(max-width:600px){header span{display:none}body:before,body:after{width:110vw;height:80vw}#landing{padding-bottom:32px}header{padding:16px}#logout{font-size:12px}}
+#login input[type=checkbox]{width:auto;accent-color:#5940ca;vertical-align:middle}
+#google{display:block;text-align:center;background:#fffc;padding:12px;border-radius:12px;color:#272446;font-weight:600;text-decoration:none;border:1px solid #bdb9de}
+#welcome #forgot{color:#4c32ac;background:none;box-shadow:none;margin:0;padding:0;text-align:right}
+#login .row label{font-size:12px}

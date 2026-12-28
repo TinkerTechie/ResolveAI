@@ -1,20 +1,35 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>ResolveAI • Operations</title><link href="/style.css" rel="stylesheet"><script defer src="/ui.js"></script></head>
-<body><header><div><b>◈ &nbsp; ResolveAI</b> / Operations</div><span>INR · Internal ledger only</span></header>
-<main><section><small>01 &nbsp; / &nbsp; INTAKE</small><h1>Report an issue</h1>
-<form id="intake"><label>Customer access token<input id="customer" type="password" required autocomplete="off"></label>
+<body><header><b><i></i>ResolveAI</b><span>INR · Internal ledger only</span><button id="logout" hidden>Sign out</button></header>
+<div id="landing"><section id="welcome">
+<div class="mark" aria-hidden="true">✓</div>
+<h1 id="headline">Welcome back</h1>
+<p id="intro">Sign in to your ResolveAI workspace.</p>
+<div class="tabs"><button id="signin" aria-pressed="true">Sign in</button><button id="signup" aria-pressed="false">Create account</button></div>
+<a id="google" hidden href="/api/auth/google">Continue with Google</a>
+<form id="login">
+<label id="nameRow" hidden>Full name<input id="fullName" maxlength="100" autocomplete="name" placeholder="Aparna Singh"></label>
+<label><span id="emailLabel">Email or existing username</span><input id="username" autocomplete="username" required maxlength="254" placeholder="you@example.com"></label>
+<label>Password<input id="password" type="password" required autocomplete="current-password" maxlength="128" placeholder="Enter your password"></label>
+<label id="repeat" hidden>Confirm password<input id="again" type="password" autocomplete="new-password" placeholder="Repeat your password"></label>
+<div class="row"><label><input type="checkbox" id="show"> Show password</label><label id="keep"><input type="checkbox" id="remember"> Remember me</label></div>
+<button id="forgot" hidden type="button">Forgot password?</button>
+<p role="alert" id="loginError"></p><button id="enter">Sign in →</button></form>
+</section></div>
+<main hidden><section id="buyerPanel"><small>01 &nbsp; / &nbsp; INTAKE</small><h1>Report an issue</h1>
+<button id="verifyEmail" hidden>Send verification email</button><form id="intake">
 <label>Workflow<select id="domain"><option value="commerce">Commerce</option><option value="medical">Medical audit</option><option value="engineering">Engineering audit</option><option value="civic">Civic audit</option></select></label>
-<div id="commerce"><label>Order ID<input id="order" placeholder="DEL-101" required></label>
-<div class="row"><label>Payment<select id="method"><option>UPI</option><option>COD</option></select></label><label>Request<select id="action"><option>refund</option><option>replacement</option></select></label><label>Issue<select id="issue"><option>damaged</option><option>missing</option><option>wrong</option></select></label></div></div>
+<div id="commerce"><label>Order ID<select id="order" required><option value="">Loading orders…</option></select></label>
+<div class="row"><label>Payment<select id="method" disabled><option>UPI</option><option>COD</option></select></label><label>Request<select id="action"><option>refund</option><option>replacement</option></select></label><label>Issue<select id="issue"><option>damaged</option><option>missing</option><option>wrong</option></select></label></div></div>
 <div id="audit" hidden><label>Independent record ID<input id="reference"></label><label>Claims · one field per line<textarea id="facts"></textarea></label><p>Use numbers or yes/no. Only structured claims will be checked.</p></div>
 <label>Message · Hindi, Hinglish or English<textarea id="message" maxlength="2000" placeholder="सामान टूटा है"></textarea></label>
 <label>Optional evidence · 8 MiB<input type="file" id="upload" accept="audio/*,image/png,image/jpeg,application/pdf"></label>
 <p>Do not include personal identifiers. Attachments require human review. Configured speech processing may send audio to a provider.</p>
 <button id="send">Submit request ↗</button></form><div id="conversation" role="status"></div></section>
-<section><small>02 &nbsp; / &nbsp; REVIEW DESK</small><h1>Decision trace</h1>
-<label>Reviewer access token<input type="password" id="admin" autocomplete="off"></label>
+<section id="staffPanel"><small>02 &nbsp; / &nbsp; REVIEW DESK</small><h1>Decision trace</h1>
+
 <div class="row"><input aria-label="Ticket ID" id="tid" placeholder="Ticket UUID"><button id="watch">Inspect</button><button id="queue">Queue</button></div>
 <div id="pending"></div><p id="error" role="alert"></p>
-<article id="report"><p>Enter a reviewer token to inspect a ticket. The queue lists requests awaiting a decision.</p></article>
+<article id="report"><p>Select a ticket to inspect it. The queue lists requests awaiting a decision.</p></article>
 <div id="controls" hidden><label>Reviewer finding<select id="reason"><option>insufficient</option><option>conflict</option><option>confirmed</option><option>exception</option></select></label>
 <div class="row"><button id="approve">Approve</button><button id="reject">Reject</button></div></div>
 </section></main></body></html>

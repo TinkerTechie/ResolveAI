@@ -2,12 +2,13 @@ const $=id=>document.getElementById(id),val=id=>$(id).value.trim()
 function add(root,tag,value){const n=document.createElement(tag);n.textContent=value;root.append(n);return n}
 function failure(e){$('error').textContent=e.message}
 async function request(path,admin=true,body,key){
- const token=val(admin?'admin':'customer')
- if(!token)throw Error('Enter the relevant access token first.')
+ const token=session?.token
+ if(!token)throw Error('Sign in first.')
  const headers={Authorization:'Bearer '+token}
  if(key)headers['Idempotency-Key']=key
  if(typeof body==='string')headers['Content-Type']='application/json'
  const res=await fetch('/api/'+path,{method:body?'POST':'GET',headers,body,cache:'no-store'})
+ if(res.status===401)location.reload()
  if(!res.ok)throw Error(res.status+' · '+(await res.json().catch(()=>({}))).detail)
  return path.endsWith('attachment')?res.blob():res.json()
 }
@@ -40,7 +41,7 @@ $('intake').onsubmit=async e=>{
  const reply=add(panel,'p','Queued…')
  async function poll(){try{const r=await request('tickets/'+id,false);reply.textContent='Request · '+r.state;if(r.state!=='queued')clearInterval(customerTimer)}catch(e){clearInterval(customerTimer);reply.textContent=e.message}}
  customerTimer=setInterval(poll,2500);poll()
- $('tid').value=id;if(val('admin'))watch()
+ $('tid').value=id;
  }catch(e){$('conversation').textContent=e.message}finally{$('send').disabled=false}
 }
 $('queue').onclick=async()=>{try{
@@ -59,7 +60,7 @@ function watch(){
  try{
  const r=await request('tickets/'+encodeURIComponent(id))
  if(current!==id)return
- if(!r.logs)throw Error('Use a reviewer token.')
+ if(!r.logs)throw Error('Staff access required.')
  const root=$('report');root.replaceChildren()
  add(root,'b',r.domain+' / '+r.state);add(root,'p',id)
  const p=r.packet
@@ -70,7 +71,7 @@ function watch(){
  add(root,'b',c.verification_status+' · '+c.claim)
  for(const ref of c.citations)add(root,'p','['+ref.id+'] '+ref.body)
  }
- if(Object.keys(p.media).length){
+ if(session.role!=='agent' && Object.keys(p.media).length){
  add(root,'pre',JSON.stringify(p.media,null,2))
  add(root,'button','Download restricted evidence').onclick=async()=>{try{const b=await request('tickets/'+id+'/attachment');const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='evidence.bin';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}catch(e){failure(e)}}
  }}
@@ -78,7 +79,7 @@ function watch(){
  const d=add(root,'details','');add(d,'summary',log.event+' · '+log.latency_ms+' ms · cache '+log.cache)
  add(d,'pre',log.sql_digests.map(x=>x.sql+'\n'+x.digest).join('\n\n'))
  }
- $('controls').hidden=r.state!=='review'
+ $('controls').hidden=session.role==='agent'||r.state!=='review'
     if(r.state==='review' && !reason.disabled) updateChoices()
     
  $('approve').textContent=r.domain==='commerce'?'Approve remedy':'Accept audit record'
@@ -88,7 +89,6 @@ function watch(){
  traceTimer=setInterval(poll,2500);poll()
 }
 $('watch').onclick=watch
-$('admin').oninput=()=>{clearInterval(traceTimer);current=null;$('report').replaceChildren();$('pending').replaceChildren();$('controls').hidden=true}
 
 const decisionFeedbackV1 = document.createElement('p');
 
@@ -125,7 +125,6 @@ function updateChoices() {
 
 reason.onchange = updateChoices;
 
-$('admin').addEventListener('input', () => feedback(''));
 
 for (const name of ['approve','reject']) {
 
@@ -192,12 +191,12 @@ for (const name of ['approve','reject']) {
 (() => {
   const home = document.querySelector("main");
   const panel = document.createElement("section");
-  panel.id = "ops";
+  panel.id = 'ops';panel.hidden=true;
   panel.innerHTML = `
 <div class="row"><div><small>COMMERCE · OPERATIONS</small><h1>Complaint overview</h1></div>
 <button id="opsConnect">Load dashboard</button></div>
-<p>Enter the reviewer token below, then load the dashboard. Upload claim_id, order_id, complaint, issue, action. Payment and customer are looked up by order ID.</p>
-<div class="row"><input aria-label="Choose complaints CSV" id="opsFile" type="file" accept=".csv"><button id="opsPreview">Validate CSV</button><button disabled id="opsImport">Import now</button></div>
+<div id="bulk"><p>Upload claim_id, order_id, complaint, issue, action. Payment and customer are looked up by order ID.</p>
+<div class="row"><input aria-label="Choose complaints CSV" id="opsFile" type="file" accept=".csv"><button id="opsPreview">Validate CSV</button><button disabled id="opsImport">Import now</button></div></div>
 <p id="opsNote" role="status"></p>
 <div hidden id="opsData"><div class="row"><select id="opsBuyer" aria-label="Customer"><option value="">All customers</option></select><select id="opsBatch" aria-label="Select batch"></select>
 <select id="opsState" aria-label="Filter status"><option value="">All states</option><option>queued</option><option>review</option><option>closed</option><option>blocked</option><option>rejected</option></select></div>
@@ -221,7 +220,6 @@ for (const name of ['approve','reject']) {
     batch = "";
     offset = 0;
   }
-  $("admin").addEventListener("input", reset);
   $("opsFile").onchange = () => {
     checked = null;
     $("opsImport").disabled = true;
@@ -399,3 +397,120 @@ for (const name of ['approve','reject']) {
   $("opsPreview").onclick = () => upload(true);
   $("opsImport").onclick = () => upload(false);
 })();
+
+let session, creating=false, options={}
+function switchMode(create){
+ creating=create
+ $('nameRow').hidden=!create
+ $('fullName').required=create
+ $('username').type=create?'email':'text'
+ $('emailLabel').textContent=create?'Email':'Email or existing username'
+ $('forgot').hidden=create||!options.mail
+ $('keep').hidden=create
+ $('show').checked=false
+ $('show').onchange()
+ $('signin').setAttribute('aria-pressed',String(!create))
+ $('signup').setAttribute('aria-pressed',String(create))
+ $('headline').textContent=create?'Create account':'Welcome back'
+ $('intro').textContent=create?'Customer signup · Use at least 8 characters.':'Sign in to your ResolveAI workspace.'
+ $('repeat').hidden=!create
+ $('again').required=create
+ $('password').autocomplete=create?'new-password':'current-password'
+ $('password').minLength=create?8:1
+ $('again').value=$('password').value=$('loginError').textContent=''
+ $('enter').textContent=create?'Create account →':'Sign in →'
+}
+$('signup').onclick=()=>switchMode(true)
+$('signin').onclick=()=>switchMode(false)
+async function orders(){
+ const menu=$('order')
+ try{
+  const rows=await request('my-orders',false)
+  menu.replaceChildren(new Option(rows.length?'Select your order':'No orders linked yet',''))
+  for(const row of rows)menu.add(new Option(row.id,row.id))
+  menu.onchange=()=>{$('method').value=rows.find(x=>x.id===menu.value)?.method||'UPI';submitKey=null}
+  if(!rows.length)add($('commerce'),'p','Ask the merchant to link your orders after verifying ownership.')
+ }catch(e){menu.replaceChildren(new Option('Orders unavailable. Sign in again.',''))}
+}
+function dashboard(data){
+ session=data
+ $('verifyEmail').hidden=!(options.mail && session.unverified)
+  $('landing').hidden=true
+  if(session.role==='customer')orders()
+  const buyer=session.role==='customer'
+  $('welcome').hidden=true
+  $('logout').hidden=false
+  $('logout').textContent=session.name+' · '+session.role+' · Sign out'
+  $('ops').hidden=buyer
+  $('bulk').hidden=session.role==='agent'
+  $('buyerPanel').hidden=!buyer
+  $('staffPanel').hidden=buyer
+  document.querySelector('main').hidden=false
+  setTimeout(()=>location.reload(),session.expires_in*1000)
+  if(!buyer)$('opsConnect').click()
+}
+async function post(path,body={}){
+ const headers={'Content-Type':'application/json','X-Resolve':'1'}
+ if(session)headers.Authorization='Bearer '+session.token
+ const r=await fetch('/api/auth/'+path,{method:'POST',headers,body:JSON.stringify(body)})
+ const data=await r.json().catch(()=>({}))
+ if(!r.ok)throw Error(r.status===429?'Too many attempts. Try again shortly.':r.status===422?'Check your name, email and password length.':data.detail||'Please try again.')
+ return data
+}
+$('show').onchange=()=>{$('password').type=$('again').type=$('show').checked?'text':'password'}
+$('verifyEmail').onclick=async()=>{
+ try{await post('mail/verify');$('verifyEmail').textContent='Check your inbox for a verification link'}
+ catch(e){$('verifyEmail').textContent=e.message}
+}
+$('forgot').onclick=async()=>{
+ if(!val('username').includes('@'))return $('loginError').textContent='Enter your email address above first.'
+ try{await post('mail/reset',{email:val('username')});$('intro').textContent='If registered, check your inbox for a reset link.'}
+ catch(e){$('loginError').textContent=e.message}
+}
+let resetCode
+$('login').onsubmit=async e=>{
+ e.preventDefault()
+ $('enter').disabled=$('signup').disabled=$('signin').disabled=true
+ $('loginError').textContent=''
+ try{
+ const password=$('password').value
+ const email=val('username')
+ if(creating && !resetCode && !val('fullName'))throw Error('Enter your full name.')
+ if(creating && Array.from(password).length<8)throw Error('Use at least 8 characters.')
+ if(creating && $('again').value!==password)throw Error('Passwords do not match.')
+ if(resetCode){
+  await post('finish/reset',{code:resetCode,password})
+  location.reload()
+  return
+ }
+ dashboard(await post(creating?'signup':'login',creating?{email,full_name:val('fullName'),password}:{username:email,password,remember:$('remember').checked}))
+ }catch(err){$('loginError').textContent=err.message}
+ finally{$('signup').disabled=$('signin').disabled=$('enter').disabled=false;$('again').value=$('password').value=''}
+}
+async function boot(){
+ const hash=location.hash.slice(1)
+ if(hash)history.replaceState(null,'','/')
+ try{
+ options=await (await fetch('/api/auth/options')).json()
+ $('google').hidden=!options.google
+ $('forgot').hidden=!options.mail
+ if(hash.startsWith('reset=')){
+  resetCode=hash.slice(6)
+  switchMode(true)
+  for(const id of ['fullName','username']){$(id).required=false;$(id).parentElement.hidden=true}
+  $('signup').parentElement.hidden=$('google').hidden=true
+  $('headline').textContent=$('enter').textContent='Reset password'
+  return
+ }
+ if(hash==='google-error')throw Error('Google sign-in failed. If you registered with email, use your password.')
+ if(hash.startsWith('verify=')){await post('finish/verify',{code:hash.slice(7)});$('intro').textContent='Email verified.'}
+ const restored=await post('restore').catch(()=>null)
+ if(restored&&!session)dashboard(restored)
+ }catch(e){$('loginError').textContent=e.message}
+}
+boot()
+$('logout').onclick=async()=>{
+ document.body.replaceChildren()
+ try{const r=await fetch('/api/auth/logout',{method:'POST',headers:{Authorization:'Bearer '+session.token},signal:AbortSignal.timeout(3000)});if(!r.ok&&r.status!==401)throw Error();session=null;location.reload()}
+ catch{document.body.textContent='Sign-out failed. Please reload and retry.'}
+}

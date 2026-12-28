@@ -70,7 +70,7 @@ def prepare(raw, Ticket):
 def register(api, Role, Key, Ticket, owner):
     @api.post("/api/operations/import")
     async def ingest(role: Role, key: Key, file: UploadFile, preview: bool = True):
-        if role[0] != "admin":
+        if role[0] not in ("manager", "admin"):
             raise HTTPException(403)
         trace.set([])
         start = time.monotonic()
@@ -136,9 +136,10 @@ def register(api, Role, Key, Ticket, owner):
                 await run(
                     c,
                     """INSERT INTO audit_logs(ticket_id,event,actor,sql_digests,retrieved_chunks,cache,latency_ms)
-                SELECT id,'bulk received','reviewer:ops',cast(:trace as jsonb),'[]','off',:ms FROM tickets
+                SELECT id,'bulk received',:actor,cast(:trace as jsonb),'[]','off',:ms FROM tickets
                 WHERE id=ANY(cast(:ids as uuid[]))""",
                     owner=owner,
+                    actor="reviewer:" + role[2],
                     ids=[uuid.UUID(r["id"]) for r in rows],
                     trace=json.dumps(trace.get()),
                     ms=int((time.monotonic() - start) * 1000),
@@ -159,7 +160,7 @@ def register(api, Role, Key, Ticket, owner):
         buyer: str = Query("", max_length=100),
         offset: int = Query(0, ge=0),
     ):
-        if role[0] != "admin":
+        if role[0] == "customer":
             raise HTTPException(403)
         where = """ FROM tickets t LEFT JOIN ticket_actions a ON t.id=a.id
         WHERE (t.owner_id=:owner OR t.owner_id IN (SELECT id FROM customers WHERE desk=:owner)) AND (:buyer='' OR t.owner_id=:buyer) AND t.domain='commerce' AND (:batch='' OR t.payload->>'batch'=:batch)"""

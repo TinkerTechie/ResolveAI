@@ -1,6 +1,6 @@
 # ResolveAI
 
-[Phase 5 setup and multi-customer CSV instructions](docs/operations.md) · Existing installations can keep their volumes and .env.
+[Phase 5 setup and multi-customer CSV instructions](docs/operations.md) · Existing Phase 5.5 installations should run `python3 env_init.py --add-login` and rebuild both the stack and verify image. See [account setup](docs/access.md).
 A local operations service for Indian commerce with human-only evidence review for three other domains. This is a release candidate for controlled testing. Do not expose the Compose stack or use real medical, customer or payment data. No provider can transfer funds. Replacements are recorded instructions, with no shipment or inventory integration.
 
 ## Start on your Mac
@@ -14,7 +14,7 @@ docker compose ps -a
 docker compose run --rm verify python -m app.seed --fixtures
 ```
 
-Open http://localhost:8080. The migration job should exit with code 0. Copy CUSTOMER_TOKEN and ADMIN_TOKEN from the local .env into their separate fields, keeping the values private. The generator refuses to overwrite an existing .env. For shutdown use `docker compose down`. The named volumes retain state. Stop and inspect `docker compose logs migrate worker` on failures. Full checks and assumptions for each batch are in [verification](docs/verification.md). Review the [60-second defense](docs/defense.md).
+Open http://localhost:8080. The migration job should exit with code 0. Create a [named account](docs/access.md) and sign in. The generator refuses to overwrite an existing .env. For shutdown use `docker compose down`. The named volumes retain state. Stop and inspect `docker compose logs migrate worker` on failures. Full checks and assumptions for each batch are in [verification](docs/verification.md). Review the [60-second defense](docs/defense.md).
 
 ### Exercise the workflow
 
@@ -35,13 +35,10 @@ Run each example with an unused order. These fixtures share one buyer so an earl
 Choose Queue or Inspect to view references and SQL templates. Accepting an audit archives a review decision only. It cannot create a commerce action. To approve a commerce exception, select confirmed or exception, verify independent evidence, and confirm the specific ticket. A COD refund or an already resolved order still blocks. Changes to an order require a new examination. For additional records an operator must provision authenticated orders and independently validated facts via a protected ingestion process. Customers cannot write those tables.
 
 ## API contract
-Use Authorization Bearer credentials. POST requests require an Idempotency-Key of 12–100 letters, digits, underscores or hyphens. Keep the same key for retries. Reusing it with a changed body returns 409. The CLI examples assume local environment variables are exported from your generated .env.
+Use Authorization Bearer credentials. Ticket creation, import and decision requests require an Idempotency-Key of 12–100 letters, digits, underscores or hyphens. Keep the same key for retries. Reusing it with a changed body returns 409. Use the short-lived token from POST /api/auth/login with JSON username and password as ACCESS_TOKEN.
 
 ```sh
-set -a
-. ./.env
-set +a
-curl -fsS http://localhost:8080/api/tickets -H "Authorization: Bearer $CUSTOMER_TOKEN" \
+curl -fsS http://localhost:8080/api/tickets -H "Authorization: Bearer $ACCESS_TOKEN" \
   -H 'Idempotency-Key: case-20261228-1001' \
   -F 'payload={"domain":"commerce","order_id":"DEL-101","issue":"damaged","action":"refund","method":"UPI","message":"samaan toota hai"}'
 ```
@@ -63,7 +60,11 @@ See evals/results.json. Seventy synthetic cases evaluate adapter routing, exact 
 
 ## Release gates
 1. Run the full Compose CI on a clean machine. Verify pinned images, MinIO access, media roundtrip, mobile UI and provider contracts. Pin approved image digests and scan them before release.
-2. Replace local buyer tokens and the single reviewer token with per-user identity, MFA, explicit reviewer assignments and independent approval for overrides. Separate customer and reviewer devices. Replace MinIO root credentials with bucket-scoped service identities. Require TLS, secret rotation, encryption, incident response and network isolation.
+2. Add MFA, explicit reviewer assignments and independent approval for overrides. Separate customer and reviewer devices. Replace MinIO root credentials with bucket-scoped service identities. Require TLS, secret rotation, encryption, incident response and network isolation.
 3. Validate policy text, threshold calibration, time zone, claims and order feed with business owners. The reference check uses database current_date. Sign and version order evidence. Redaction is heuristic. Secure retained free text, set deletion schedules for media and orphaned objects, sandbox media parsing, scan uploads and review privacy requirements before real use.
 4. Load-test contention, reconcile journal totals, test backup recovery and worker crashes. Monitor queue age, stuck claims, external failures and rejected mutations. Add durable dead-letter handling, quotas, external audit export and reviewed data retention. Use real annotated multilingual inputs and signed evidence for acceptance.
 5. The frontend supports one intake exchange per ticket with live state updates. Follow-up chat, generative models, clinical decisions, engineering certifications, payment settlement, WhatsApp approvals and multi-tenant billing are outside this build.
+
+### Phase 5.5 reliability checks
+
+See [worker recovery, monitoring and restore drills](docs/hardening.md) before updating an existing database. This branch starts from Phase 5. Use a separate Compose project if you already applied Phase 6.

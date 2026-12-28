@@ -2,6 +2,23 @@
 name="resolveai"
 version="0.1.0"
 requires-python=">=3.11,<3.14"
-dependencies=["fastapi>=0.115,<1","uvicorn>=0.34","sqlalchemy[asyncio]>=2.0,<2.1","asyncpg","alembic","pydantic>=2,<3","celery[redis]>=5.5,<6","boto3","langgraph>=1,<2","pillow>=11","numpy","httpx","python-multipart","pypdf","psycopg[binary]"]
+dependencies=[
+    "fastapi>=0.115,<1",
+    "uvicorn>=0.34",
+    "sqlalchemy[asyncio]>=2.0,<2.1",
+    "asyncpg",
+    "alembic",
+    "pydantic>=2,<3",
+    "celery[redis]>=5.5,<6",
+    "boto3",
+    "langgraph>=1,<2",
+    "pillow>=11",
+    "numpy",
+    "httpx",
+    "python-multipart",
+    "pypdf",
+    "psycopg[binary]",
+    "pyjwt>=2.10,<3",
+]
 [dependency-groups]
 dev=["moto[s3]","pytest","ruff","pyyaml"]
