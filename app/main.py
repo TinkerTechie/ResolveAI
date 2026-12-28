@@ -373,3 +373,7 @@ async def my_orders(role: Role):
             buyer=role[1],
         )
         return [dict(row._mapping) for row in rows]
+
+from . import portal
+
+portal.register(api, Role)

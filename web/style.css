@@ -98,3 +98,14 @@ small{color:#5038b6}
 #google{display:block;text-align:center;background:#fffc;padding:12px;border-radius:12px;color:#272446;font-weight:600;text-decoration:none;border:1px solid #bdb9de}
 #welcome #forgot{color:#4c32ac;background:none;box-shadow:none;margin:0;padding:0;text-align:right}
 #login .row label{font-size:12px}
+#hub h1{overflow-wrap:anywhere}
+#hub .row>div{flex:4}
+#views{display:flex;gap:5px;flex-wrap:wrap}
+#views button{flex:1;background:#ffffff80;color:#413d6d;box-shadow:none}
+#views [aria-pressed=true]{background:#503ac7;color:white}
+#history{max-height:52vh;overflow:auto}
+#history article{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+#history article p{flex:1 1 200px}
+#history button,#sync{width:auto}
+#merchantNote,#updates{font-weight:600;color:#48359d}
+#bulk code{overflow-wrap:anywhere}

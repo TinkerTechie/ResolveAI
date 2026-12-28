@@ -15,7 +15,11 @@
 <button id="forgot" hidden type="button">Forgot password?</button>
 <p role="alert" id="loginError"></p><button id="enter">Sign in →</button></form>
 </section></div>
-<main hidden><section id="buyerPanel"><small>01 &nbsp; / &nbsp; INTAKE</small><h1>Report an issue</h1>
+<main hidden><section id="hub" hidden>
+<div class="row"><div><small>CUSTOMER PORTAL</small><h1 id="greeting"></h1></div><button id="sync">Refresh</button></div>
+<nav id="views"><button>My orders</button><button>Complaints</button><button>Refunds</button><button>Replacements</button><button>Profile</button></nav>
+<p id="updates" role="status"></p><div id="history"></div>
+</section><section id="buyerPanel"><small>01 &nbsp; / &nbsp; INTAKE</small><h1>Report an issue</h1>
 <button id="verifyEmail" hidden>Send verification email</button><form id="intake">
 <label>Workflow<select id="domain"><option value="commerce">Commerce</option><option value="medical">Medical audit</option><option value="engineering">Engineering audit</option><option value="civic">Civic audit</option></select></label>
 <div id="commerce"><label>Order ID<select id="order" required><option value="">Loading orders…</option></select></label>

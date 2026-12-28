@@ -40,7 +40,7 @@ $('intake').onsubmit=async e=>{
  const panel=$('conversation');panel.replaceChildren();add(panel,'b',p.message||p.domain);add(panel,'p',id)
  const reply=add(panel,'p','Queued…')
  async function poll(){try{const r=await request('tickets/'+id,false);reply.textContent='Request · '+r.state;if(r.state!=='queued')clearInterval(customerTimer)}catch(e){clearInterval(customerTimer);reply.textContent=e.message}}
- customerTimer=setInterval(poll,2500);poll()
+ customerTimer=setInterval(poll,2500);poll();orders()
  $('tid').value=id;
  }catch(e){$('conversation').textContent=e.message}finally{$('send').disabled=false}
 }
@@ -195,7 +195,11 @@ for (const name of ['approve','reject']) {
   panel.innerHTML = `
 <div class="row"><div><small>COMMERCE · OPERATIONS</small><h1>Complaint overview</h1></div>
 <button id="opsConnect">Load dashboard</button></div>
-<div id="bulk"><p>Upload claim_id, order_id, complaint, issue, action. Payment and customer are looked up by order ID.</p>
+<div id="bulk"><details><summary>Import merchant orders</summary>
+<p>Use verified customer emails. Up to 500 orders per CSV.</p>
+<code>order_id,email,product,amount,method,delivered</code>
+<input type="file" id="merchantFile" accept=".csv" aria-label="Order CSV">
+<div class="row"><button id="validateOrders">Preview orders</button><button id="saveOrders" disabled>Import orders</button></div><p id="merchantNote" role="status"></p></details><p>Upload claim_id, order_id, complaint, issue, action. Payment and customer are looked up by order ID.</p>
 <div class="row"><input aria-label="Choose complaints CSV" id="opsFile" type="file" accept=".csv"><button id="opsPreview">Validate CSV</button><button disabled id="opsImport">Import now</button></div></div>
 <p id="opsNote" role="status"></p>
 <div hidden id="opsData"><div class="row"><select id="opsBuyer" aria-label="Customer"><option value="">All customers</option></select><select id="opsBatch" aria-label="Select batch"></select>
@@ -422,21 +426,96 @@ function switchMode(create){
 }
 $('signup').onclick=()=>switchMode(true)
 $('signin').onclick=()=>switchMode(false)
+let view=0,homeData,loading=false
+const tabs=[...$('views').children]
+tabs.forEach((tab,i)=>tab.onclick=()=>{view=i;renderHome()})
+function renderHome(){
+ if(!homeData)return
+ const root=$('history'),{profile,orders,tickets}=homeData
+ root.replaceChildren()
+ tabs.forEach((tab,i)=>tab.setAttribute('aria-pressed',String(i===view)))
+ $('greeting').textContent='Hello, '+(profile?.display_name||session.name)
+ if(view===4){
+  if(!profile)return add(root,'p','Legacy account · Contact support to update your name.')
+  add(root,'p',profile.email+' · '+(profile.verified?'Verified':'Unverified'))
+  const label=add(root,'label','Display name'),field=add(label,'input','')
+  field.value=profile.display_name;field.maxLength=100
+  add(root,'button','Save name').onclick=async()=>{
+   try{const r=await request('customer/profile',false,JSON.stringify({name:field.value}))
+    session.name=profile.display_name=r.name
+    $('logout').textContent=r.name+' · customer · Sign out'
+    renderHome();$('updates').textContent='Profile updated.'
+   }catch(e){$('updates').textContent=e.message}
+  }
+  return
+ }
+ if(!view){
+  if(!orders.length)add(root,'p','No orders yet. Ask your merchant to import your order using your verified email.')
+  for(const o of orders){
+   const card=add(root,'article','')
+   add(card,'b',(o.product||'Order')+' · ₹'+o.amount)
+   add(card,'p',o.id+' · '+o.method+' · Delivered '+o.delivered)
+   if(o.resolved)add(card,'small','RESOLVED')
+   else add(card,'button','Report issue').onclick=()=>{
+    $('domain').value='commerce';$('domain').onchange()
+    $('order').value=o.id;$('order').onchange()
+    $('buyerPanel').scrollIntoView();$('issue').focus()
+   }
+  }
+  return
+ }
+ const list=tickets.filter(t=>view===1||(t.kind||t.requested)===(view===2?'refund':'replacement'))
+ if(!list.length)add(root,'p','No matching requests in your latest 100 complaints.')
+ for(const t of list){
+  const card=add(root,'article','')
+  add(card,'b',[t.order_id||t.domain,t.issue,t.requested].filter(Boolean).join(' · '))
+  add(card,'small',t.state.toUpperCase())
+  if(t.kind)add(card,'p',t.kind==='refund'?'₹'+t.amount+' recorded in the mock ledger. No funds transferred.':'Replacement recorded. Shipment tracking is unavailable.')
+  add(card,'p',new Date(t.created_at).toLocaleString('en-IN')+' · '+t.id)
+ }
+}
 async function orders(){
+ if(loading)return
+ loading=true
  const menu=$('order')
  try{
-  const rows=await request('my-orders',false)
-  menu.replaceChildren(new Option(rows.length?'Select your order':'No orders linked yet',''))
+  const data=await request('customer/home',false)
+  const changed=homeData&&data.tickets.find(t=>!homeData.tickets.some(old=>old.id===t.id&&old.state===t.state))
+  if(changed)$('updates').textContent=(changed.order_id||changed.domain)+' · '+changed.state
+  const rows=data.orders.filter(o=>!o.resolved),previous=menu.value
+  menu.replaceChildren(new Option(rows.length?'Select your order':'No open orders',''))
   for(const row of rows)menu.add(new Option(row.id,row.id))
+  if(rows.some(o=>o.id===previous))menu.value=previous
   menu.onchange=()=>{$('method').value=rows.find(x=>x.id===menu.value)?.method||'UPI';submitKey=null}
-  if(!rows.length)add($('commerce'),'p','Ask the merchant to link your orders after verifying ownership.')
- }catch(e){menu.replaceChildren(new Option('Orders unavailable. Sign in again.',''))}
+  homeData=data
+  if(view!==4||!$('history').children.length)renderHome()
+ }catch(e){$('updates').textContent=e.message}
+ finally{loading=false}
 }
+$('sync').onclick=()=>orders()
+let checkedOrderFile
+$('merchantFile').onchange=()=>{checkedOrderFile=null;$('saveOrders').disabled=true;$('merchantNote').textContent=''}
+async function importOrders(preview){
+ const input=$('merchantFile'),file=input.files[0]
+ if(!file||(!preview&&file!==checkedOrderFile))return $('merchantNote').textContent='Choose a CSV and preview it first.'
+ input.disabled=$('saveOrders').disabled=$('validateOrders').disabled=true
+ checkedOrderFile=null
+ try{
+  const form=new FormData();form.set('file',file)
+  const r=await request('merchant/orders?preview='+preview,true,form)
+  $('merchantNote').textContent=r.new+(preview?' ready':' imported')+' · '+r.existing+' already on file'
+  if(preview&&r.new)checkedOrderFile=file
+  if(!preview)$('opsConnect').click()
+ }catch(e){$('merchantNote').textContent=e.message}
+ finally{input.disabled=$('validateOrders').disabled=false;$('saveOrders').disabled=!checkedOrderFile}
+}
+$('validateOrders').onclick=()=>importOrders(true)
+$('saveOrders').onclick=()=>importOrders(false)
 function dashboard(data){
  session=data
  $('verifyEmail').hidden=!(options.mail && session.unverified)
   $('landing').hidden=true
-  if(session.role==='customer')orders()
+  if(session.role==='customer'){$('hub').hidden=false;orders();setInterval(()=>{if(!document.hidden)orders()},20000)}
   const buyer=session.role==='customer'
   $('welcome').hidden=true
   $('logout').hidden=false

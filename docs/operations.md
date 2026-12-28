@@ -37,3 +37,16 @@ After seeding, create a login with `docker compose run --rm verify python -m app
 ## Validation
 
 On a separate disposable database with no Beat worker or real data, run `docker compose run --rm --build verify python -m tests.customers`. This inserts fake customers, posts mock refunds, verifies cross-customer isolation and imports all 1,000 claims twice. Tests call the worker function directly on individual claims. They do not wait for all 1,000 tickets to resolve.
+
+## Merchant orders and customer history (005l)
+
+Managers and admins can expand **Import merchant orders** on the dashboard. Export only trusted purchases from the merchant system. Use verified emails from this desk. Never use customer-provided spreadsheets as order evidence. Preview the UTF-8 CSV and confirm the import. Orders and complaints use separate files.
+
+```csv
+order_id,email,product,amount,method,delivered
+DEL-9001,buyer@example.com,Wireless earbuds,1499.50,UPI,2026-12-27
+```
+
+Replace the example email with the verified Google login or verified email/password account. Choose a unique uppercase order ID, a positive INR amount, UPI or COD and an actual delivery date in ISO format. Legacy username-only accounts cannot be matched by email. Files allow 500 rows and 500 KB. Imports revalidate every row, skip identical orders, and roll back on conflicts. Email matching cannot independently establish purchase ownership. Orders require human review for remedies and have no pre-confirmed defect.
+
+Customers see their orders and latest 100 complaints. Refunds are mock ledger entries and replacements are instructions only. The visible dashboard refreshes every 20 seconds for in-app status changes. Profile edits change only the display name. Test on disposable data with `docker compose run --rm --build verify python -m tests.portal`.
