@@ -6,6 +6,12 @@ class Commerce:
 
     def check(self, p, o, chunks, media):
         reasons = []
+        if "prediction" in p:
+            reasons.append(
+                "classifier abstained, manual follow-up required"
+                if p["issue"] == "unknown"
+                else "inferred remedy requires reviewer confirmation"
+            )
         if unsafe(p["message"]) or intent(p["message"]) != p["issue"]:
             reasons.append("ambiguous or unsafe statement")
         if not o or not o["confirmed_issue"]:
@@ -28,6 +34,11 @@ class Commerce:
         if media:
             reasons.append("attachment requires independent review")
         citations = [{"id": "submission", "body": p["issue"]}]
+        if "prediction" in p:
+            citations = [
+                dict(id="submission", body="unlabelled complaint"),
+                dict(id=p["prediction"]["model"], body=p["issue"]),
+            ]
         if o:
             citations.append(
                 {

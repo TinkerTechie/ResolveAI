@@ -31,6 +31,10 @@ async def settle(c, t, o, actor):
     if not o or o["resolved"] or t["domain"] != "commerce":
         return "blocked"
     kind = t["payload"]["action"]
+    if kind not in ("refund", "replacement") or (
+        actor == "auto" and "prediction" in t["payload"]
+    ):
+        return "blocked"
     if kind == "refund" and o["method"] != "UPI":
         return "blocked"
     if actor == "auto" and (o["amount"] > 2000 or o["risk_score"] >= 30 or o["repeat"]):

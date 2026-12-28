@@ -70,6 +70,7 @@ async def execute(c, t, decision=None):
         if unsafe(p["message"]):
             reasons.append("input quarantined")
         packet = dict(
+            prediction=p.get("prediction"),
             reasons=reasons,
             claims=claims,
             media=state["media"],

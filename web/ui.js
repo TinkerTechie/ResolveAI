@@ -64,6 +64,7 @@ function watch(){
  add(root,'b',r.domain+' / '+r.state);add(root,'p',id)
  const p=r.packet
  if(p){
+ if(p.prediction)add(root,'p',p.prediction.model+' · '+(100*p.prediction.score).toFixed(1)+'% top model score · '+(p.action==='manual'?'No remedy suggested. Follow up manually.':'Suggested remedy only. Verify independently.'))
  add(root,'h3',[p.reference,p.action,p.amount?'₹'+p.amount:null].filter(Boolean).join(' · '))
  add(root,'p',p.reasons.join(' · ')||'Eligible under deterministic rules')
  for(const c of p.claims){
@@ -78,6 +79,7 @@ function watch(){
  const d=add(root,'details','');add(d,'summary',log.event+' · '+log.latency_ms+' ms · cache '+log.cache)
  add(d,'pre',log.sql_digests.map(x=>x.sql+'\n'+x.digest).join('\n\n'))
  }
+ $('approve').dataset.manual=String(p?.action==='manual')
  $('controls').hidden=r.state!=='review'
     if(r.state==='review' && !reason.disabled) updateChoices()
     
@@ -109,11 +111,12 @@ function feedback(message, color = '#006c62') {
 function updateChoices() {
     const valid = ['confirmed','exception'].includes(reason.value);
 
-    $('approve').disabled = !valid;
+    $('approve').disabled = !valid || $('approve').dataset.manual==='true';
 
     $('reject').disabled = !['insufficient','conflict']
         .includes(reason.value);
 
+    if (valid && $('approve').dataset.manual==='true') {feedback('No remedy to approve. Follow up manually.');return}
     if (valid) {
         feedback('Approval enabled. Verify evidence before approving.');
     } else if (reason.value) {
@@ -196,7 +199,7 @@ for (const name of ['approve','reject']) {
   panel.innerHTML = `
 <div class="row"><div><small>COMMERCE · OPERATIONS</small><h1>Complaint overview</h1></div>
 <button id="opsConnect">Load dashboard</button></div>
-<p>Enter the reviewer token below, then load the dashboard. Upload claim_id, order_id, complaint, issue, action. Payment and customer are looked up by order ID.</p>
+<p>Enter the reviewer token below, then load the dashboard. Upload claim_id, order_id, complaint. Adding issue and action is optional. Inferred remedies always require review. Payment and customer are looked up by order ID.</p>
 <div class="row"><input aria-label="Choose complaints CSV" id="opsFile" type="file" accept=".csv"><button id="opsPreview">Validate CSV</button><button disabled id="opsImport">Import now</button></div>
 <p id="opsNote" role="status"></p>
 <div hidden id="opsData"><div class="row"><select id="opsBuyer" aria-label="Customer"><option value="">All customers</option></select><select id="opsBatch" aria-label="Select batch"></select>

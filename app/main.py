@@ -240,6 +240,11 @@ async def decide(tid: uuid.UUID, role: Role, key: Key, body: Decision):
             ):
                 return {"state": t.state}
             raise HTTPException(409, "No pending review")
+        if body.approve and t.payload.get("action") == "manual":
+            raise HTTPException(
+                422,
+                "No remedy inferred. Verify the claim and create a labelled request.",
+            )
         if body.approve and body.note not in ("confirmed", "exception"):
             raise HTTPException(422, "Review rationale required")
         if not (

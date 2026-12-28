@@ -1,9 +1,10 @@
 """Admin-only bulk intake. Uses existing tickets as the durable worker queue."""
 
-import csv, io, json, hashlib, re, uuid, time
+import asyncio, csv, io, json, hashlib, re, uuid, time
 from fastapi import HTTPException, UploadFile, Query
 from pydantic import ValidationError
 from .guard import redact
+from .classifier import classify
 from .db import engine, run, trace
 
 FIELDS = ["claim_id", "order_id", "complaint", "issue", "action", "method"]
@@ -16,8 +17,11 @@ def prepare(raw, Ticket):
         reader = csv.DictReader(
             io.StringIO(raw.decode("utf-8-sig"), newline=""), strict=True
         )
-        if reader.fieldnames not in (FIELDS, FIELDS[:-1]):
-            raise HTTPException(422, "Headers must be " + ",".join(FIELDS))
+        if reader.fieldnames not in (FIELDS, FIELDS[:-1], FIELDS[:3]):
+            raise HTTPException(
+                422,
+                "Expected claim_id,order_id,complaint optionally followed by issue,action and then method",
+            )
         rows = []
         seen = set()
         for n, row in enumerate(reader, 2):
@@ -27,26 +31,33 @@ def prepare(raw, Ticket):
                 not v or not v.strip() or "\x00" in v for v in row.values()
             ):
                 raise HTTPException(422, f"Record {n}: empty or extra fields")
-            claim, order, msg, issue, action = [row[k].strip() for k in FIELDS[:-1]]
+            claim, order, msg = [row[k].strip() for k in FIELDS[:3]]
+            infer = "issue" not in row
             method = row.get("method", "").strip()
             if not re.fullmatch("[A-Za-z0-9_-]{1,64}", claim) or claim in seen:
                 raise HTTPException(422, f"Record {n}: invalid or repeated claim_id")
             seen.add(claim)
-            try:
-                payload = Ticket(
-                    domain="commerce",
-                    order_id=order,
-                    message=msg,
-                    issue=issue,
-                    action=action,
-                    method=method or "UPI",
-                ).model_dump()
-            except ValidationError:
-                raise HTTPException(
-                    422, f"Record {n}: check order, message, issue, action and method"
-                )
-            if not method:
-                payload.pop("method")
+            if infer:
+                if not re.fullmatch("[A-Z0-9-]{1,40}", order) or len(msg) > 2000:
+                    raise HTTPException(422, f"Record {n}: invalid order or complaint")
+                payload = dict(domain="commerce", order_id=order, message=msg, facts={})
+            else:
+                try:
+                    payload = Ticket(
+                        domain="commerce",
+                        order_id=order,
+                        message=msg,
+                        issue=row["issue"].strip(),
+                        action=row["action"].strip(),
+                        method=method or "UPI",
+                    ).model_dump()
+                except ValidationError:
+                    raise HTTPException(
+                        422,
+                        f"Record {n}: check order, message, issue, action and method",
+                    )
+                if not method:
+                    payload.pop("method")
             fp = hashlib.sha256(
                 json.dumps(payload, sort_keys=True).encode()
             ).hexdigest()
@@ -64,6 +75,10 @@ def prepare(raw, Ticket):
         raise HTTPException(422, "Expected UTF-8 CSV with standard quoting")
     if not rows:
         raise HTTPException(422, "No records")
+    if "issue" not in rows[0]["payload"]:
+        predictions = classify([r["payload"]["message"] for r in rows])
+        for r, prediction in zip(rows, predictions):
+            r["payload"].update(issue=prediction["issue"], prediction=prediction)
     return rows
 
 
@@ -78,7 +93,7 @@ def register(api, Role, Key, Ticket, owner):
         batch = hashlib.sha256(raw).hexdigest()
         if key != batch:
             raise HTTPException(409, "Use the file SHA-256 as Idempotency-Key")
-        rows = prepare(raw, Ticket)
+        rows = await asyncio.to_thread(prepare, raw, Ticket)
         for row in rows:
             row["payload"]["batch"] = batch
         source = json.dumps(rows)
@@ -121,7 +136,14 @@ def register(api, Role, Key, Ticket, owner):
             for row in rows:
                 trusted = lookup[row["key"]]
                 row["buyer"] = trusted.owner_id
-                row["payload"].setdefault("method", trusted.method)
+                p = row["payload"]
+                p.setdefault("method", trusted.method)
+                if "prediction" in p:
+                    p["action"] = (
+                        "manual"
+                        if p["issue"] == "unknown"
+                        else ("refund" if trusted.method == "UPI" else "replacement")
+                    )
             source = json.dumps(rows)
             if not preview and new:
                 await run(
