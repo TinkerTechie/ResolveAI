@@ -1,0 +1,134 @@
+{
+  "title": "ResolveAI operations",
+  "uid": "resolve-ops",
+  "schemaVersion": 40,
+  "refresh": "20s",
+  "panels": [
+    {
+      "id": 1,
+      "title": "Queue depth",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "resolve"
+      },
+      "targets": [
+        {
+          "expr": "resolveai_queued",
+          "refId": "A"
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "id": 2,
+      "title": "Oldest pending age (s)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "resolve"
+      },
+      "targets": [
+        {
+          "expr": "resolveai_oldest_queued_seconds",
+          "refId": "A"
+        }
+      ],
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "id": 3,
+      "title": "Awaiting review",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "resolve"
+      },
+      "targets": [
+        {
+          "expr": "resolveai_review",
+          "refId": "A"
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "id": 4,
+      "title": "Blocked",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "resolve"
+      },
+      "targets": [
+        {
+          "expr": "resolveai_blocked",
+          "refId": "A"
+        }
+      ],
+      "gridPos": {
+        "x": 12,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "id": 5,
+      "title": "Retries exhausted",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "resolve"
+      },
+      "targets": [
+        {
+          "expr": "resolveai_exhausted",
+          "refId": "A"
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "id": 6,
+      "title": "Firing alerts",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "resolve"
+      },
+      "targets": [
+        {
+          "expr": "ALERTS{alertstate=\"firing\"} or vector(0)",
+          "refId": "A"
+        }
+      ],
+      "gridPos": {
+        "x": 12,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      }
+    }
+  ]
+}

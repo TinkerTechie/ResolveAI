@@ -1,0 +1,13 @@
+services:
+  worker:
+    environment:
+      VISION_URL: http://media:8100/vision
+      WHISPER_URL: http://media:8100/speech
+      WHISPER_KEY: ""
+  media:
+    build: ./infra/media
+    restart: unless-stopped
+    volumes: ["model_cache:/tmp/hf"]
+    mem_limit: 6g
+volumes:
+  model_cache: {}

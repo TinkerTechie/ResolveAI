@@ -1,0 +1,7 @@
+services:
+  api: &trained
+    volumes:
+      - ./private/release/complaints.tsv:/models/complaints.tsv:ro
+    environment:
+      COMPLAINT_TSV: /models/complaints.tsv
+  worker: *trained

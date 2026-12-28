@@ -12,3 +12,6 @@ backups/
 *.dump
 .env.*
 !.env.example
+
+private/
+customer-orders.csv

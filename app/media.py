@@ -93,6 +93,26 @@ def inspect(b, provider: ASR | None = None):
             )
             out = io.BytesIO()
             im.save(out, format="PNG")
+            if os.getenv("VISION_URL") and not report["blurry"]:
+                try:
+                    result = (
+                        httpx.post(
+                            os.environ["VISION_URL"],
+                            files={"file": ("photo.png", out.getvalue(), "image/png")},
+                            timeout=20,
+                        )
+                        .raise_for_status()
+                        .json()["suggestion"]
+                    )
+                    if result in (
+                        "possible damage",
+                        "appears intact",
+                        "unrelated",
+                        "uncertain",
+                    ):
+                        report["visual_hint"] = result
+                except (httpx.HTTPError, ValueError, KeyError, TypeError):
+                    report["visual_hint"] = "unavailable"
             text = subprocess.run(
                 ["tesseract", "stdin", "stdout", "-l", "eng+hin"],
                 input=out.getvalue(),
@@ -130,6 +150,10 @@ def inspect(b, provider: ASR | None = None):
             check=True,
         ).stdout
         text = (provider or Whisper()).transcribe(wav)
+    if text.strip() and not unsafe(text):
+        from .classifier import classify
+
+        report["suggestion"] = classify([text[:2000]])[0]
     return dict(
         report, injection=unsafe(text), signal=intent(text), readable=bool(text.strip())
     )

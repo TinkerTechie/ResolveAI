@@ -18,7 +18,7 @@ dependencies=[
     "python-multipart",
     "pypdf",
     "psycopg[binary]",
-    "pyjwt>=2.10,<3",
+    "scikit-learn>=1.6,<1.9",
 ]
 [dependency-groups]
 dev=["moto[s3]","pytest","ruff","pyyaml"]

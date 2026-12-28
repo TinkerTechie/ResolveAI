@@ -1,0 +1,4 @@
+{$DOMAIN} {
+    header Referrer-Policy "no-referrer"
+    reverse_proxy web:80
+}

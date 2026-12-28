@@ -28,7 +28,7 @@ claim_id,order_id,complaint,issue,action
 EX-001,IN-ORD-00005,सामान टूटा है,damaged,replacement
 ```
 
-The server derives owner and payment from the stored order. Legacy six-column files with method appended remain supported so contradictory payment claims still reach review. Issue (damaged, wrong, missing) and action (refund, replacement) are supplied labels. There is no trained classifier here. Invalid or out-of-scope orders reject the whole file. Retries use the exact file digest and original claim IDs. For incremental imports send only new claims. One remedy per order is enforced even across batches.
+The server derives owner and payment from the stored order. Legacy six-column files with method appended remain supported so contradictory payment claims still reach review. Issue (damaged, wrong, missing) and action (refund, replacement) are supplied labels. For unlabelled files see [three-column triage](classification.md). Invalid or out-of-scope orders reject the whole file. Retries use the exact file digest and original claim IDs. For incremental imports send only new claims. One remedy per order is enforced even across batches.
 
 ## Individual buyer test
 

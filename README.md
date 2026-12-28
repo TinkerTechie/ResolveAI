@@ -1,5 +1,7 @@
 # ResolveAI
 
+[Integrated setup, stress tests, training and deployment](docs/release.md) · Customers use `/` and reviewers use `/staff`.
+
 [Phase 5 setup and multi-customer CSV instructions](docs/operations.md) · Existing Phase 5.5 installations should run `python3 env_init.py --add-login` and rebuild both the stack and verify image. See [account setup](docs/access.md).
 A local operations service for Indian commerce with human-only evidence review for three other domains. This is a release candidate for controlled testing. Do not expose the Compose stack or use real medical, customer or payment data. No provider can transfer funds. Replacements are recorded instructions, with no shipment or inventory integration.
 

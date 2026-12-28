@@ -22,7 +22,11 @@ slot = asyncio.Semaphore(1)
 ttl = 900
 
 
+from typing import Literal
+
+
 class Login(BaseModel):
+    portal: Literal["staff", "customer"] | None = None
     username: str = Field(min_length=1, max_length=254)
     remember: bool = False
     password: SecretStr = Field(min_length=1, max_length=128)
@@ -67,7 +71,14 @@ async def login(body: Login):
             body.password.get_secret_value(),
             user.password_hash if user else None,
         )
-    if not valid or not user:
+    if (
+        not valid
+        or not user
+        or (
+            body.portal
+            and (body.portal == "customer") != (user.access_role == "customer")
+        )
+    ):
         raise HTTPException(401, "Invalid credentials")
     return await issue(user.username, user, body.remember)
 

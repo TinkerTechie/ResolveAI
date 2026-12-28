@@ -65,6 +65,7 @@ function watch(){
  add(root,'b',r.domain+' / '+r.state);add(root,'p',id)
  const p=r.packet
  if(p){
+ if(p.prediction)add(root,'p',p.prediction.model+' · '+(100*p.prediction.score).toFixed(1)+'% top model score · '+(p.action==='manual'?'No remedy suggested. Follow up manually.':'Suggested remedy only. Verify independently.'))
  add(root,'h3',[p.reference,p.action,p.amount?'₹'+p.amount:null].filter(Boolean).join(' · '))
  add(root,'p',p.reasons.join(' · ')||'Eligible under deterministic rules')
  for(const c of p.claims){
@@ -80,6 +81,7 @@ function watch(){
  add(d,'pre',log.sql_digests.map(x=>x.sql+'\n'+x.digest).join('\n\n'))
  }
  $('controls').hidden=session.role==='agent'||r.state!=='review'
+ $('approve').dataset.manual=String(p?.action==='manual')
     if(r.state==='review' && !reason.disabled) updateChoices()
     
  $('approve').textContent=r.domain==='commerce'?'Approve remedy':'Accept audit record'
@@ -109,11 +111,12 @@ function feedback(message, color = '#006c62') {
 function updateChoices() {
     const valid = ['confirmed','exception'].includes(reason.value);
 
-    $('approve').disabled = !valid;
+    $('approve').disabled = !valid || $('approve').dataset.manual==='true';
 
     $('reject').disabled = !['insufficient','conflict']
         .includes(reason.value);
 
+    if (valid && $('approve').dataset.manual==='true') {feedback('No remedy to approve. Follow up manually.');return}
     if (valid) {
         feedback('Approval enabled. Verify evidence before approving.');
     } else if (reason.value) {
@@ -199,7 +202,7 @@ for (const name of ['approve','reject']) {
 <p>Use verified customer emails. Up to 500 orders per CSV.</p>
 <code>order_id,email,product,amount,method,delivered</code>
 <input type="file" id="merchantFile" accept=".csv" aria-label="Order CSV">
-<div class="row"><button id="validateOrders">Preview orders</button><button id="saveOrders" disabled>Import orders</button></div><p id="merchantNote" role="status"></p></details><p>Upload claim_id, order_id, complaint, issue, action. Payment and customer are looked up by order ID.</p>
+<div class="row"><button id="validateOrders">Preview orders</button><button id="saveOrders" disabled>Import orders</button></div><p id="merchantNote" role="status"></p></details><p>Upload claim_id, order_id, complaint. Add issue and action for labeled cases. Predictions require review. Payment and customer are looked up by order ID.</p>
 <div class="row"><input aria-label="Choose complaints CSV" id="opsFile" type="file" accept=".csv"><button id="opsPreview">Validate CSV</button><button disabled id="opsImport">Import now</button></div></div>
 <p id="opsNote" role="status"></p>
 <div hidden id="opsData"><div class="row"><select id="opsBuyer" aria-label="Customer"><option value="">All customers</option></select><select id="opsBatch" aria-label="Select batch"></select>
@@ -402,6 +405,16 @@ for (const name of ['approve','reject']) {
   $("opsImport").onclick = () => upload(false);
 })();
 
+const staffPage=location.pathname==='/staff'
+if(staffPage){
+ $('signup').parentElement.hidden=$('keep').hidden=true
+ $('headline').textContent='Staff sign in'
+ $('intro').textContent='Support, managers and administrators'
+ $('emailLabel').textContent='Staff username'
+ $('username').placeholder='Enter staff username'
+ $('portalSwitch').href='/'
+ $('portalSwitch').textContent='← Customer sign in'
+}
 let session, creating=false, options={}
 function switchMode(create){
  creating=create
@@ -562,7 +575,7 @@ $('login').onsubmit=async e=>{
   location.reload()
   return
  }
- dashboard(await post(creating?'signup':'login',creating?{email,full_name:val('fullName'),password}:{username:email,password,remember:$('remember').checked}))
+ dashboard(await post(creating?'signup':'login',creating?{email,full_name:val('fullName'),password}:{username:email,password,portal:staffPage?'staff':'customer',remember:$('remember').checked}))
  }catch(err){$('loginError').textContent=err.message}
  finally{$('signup').disabled=$('signin').disabled=$('enter').disabled=false;$('again').value=$('password').value=''}
 }
@@ -571,9 +584,9 @@ async function boot(){
  if(hash)history.replaceState(null,'','/')
  try{
  options=await (await fetch('/api/auth/options')).json()
- $('google').hidden=!options.google
- $('forgot').hidden=!options.mail
- if(hash.startsWith('reset=')){
+ $('google').hidden=staffPage||!options.google
+ $('forgot').hidden=staffPage||!options.mail
+ if(!staffPage&&hash.startsWith('reset=')){
   resetCode=hash.slice(6)
   switchMode(true)
   for(const id of ['fullName','username']){$(id).required=false;$(id).parentElement.hidden=true}
@@ -584,7 +597,7 @@ async function boot(){
  if(hash==='google-error')throw Error('Google sign-in failed. If you registered with email, use your password.')
  if(hash.startsWith('verify=')){await post('finish/verify',{code:hash.slice(7)});$('intro').textContent='Email verified.'}
  const restored=await post('restore').catch(()=>null)
- if(restored&&!session)dashboard(restored)
+ if(restored&&!session&&staffPage===(restored.role!=='customer'))dashboard(restored)
  }catch(e){$('loginError').textContent=e.message}
 }
 boot()

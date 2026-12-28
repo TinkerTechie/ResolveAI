@@ -249,6 +249,11 @@ async def decide(tid: uuid.UUID, role: Role, key: Key, body: Decision):
             ):
                 return {"state": t.state}
             raise HTTPException(409, "No pending review")
+        if body.approve and t.payload.get("action") == "manual":
+            raise HTTPException(
+                422,
+                "No remedy inferred. Verify the claim and create a labelled request.",
+            )
         if body.approve and body.note not in ("confirmed", "exception"):
             raise HTTPException(422, "Review rationale required")
         if not (
@@ -330,11 +335,20 @@ async def ready():
     return {"ready": True}
 
 
+async def scrape_identity(authorization: Annotated[str, Header()] = ""):
+    token = os.getenv("SCRAPE_TOKEN", "")
+    if len(token) >= 32 and hmac.compare_digest(
+        authorization.encode(), ("Bearer " + token).encode()
+    ):
+        return ("scrape", "", "")
+    return await auth(authorization)
+
+
 @api.get("/metrics")
-async def metrics(role: Role):
+async def metrics(role=Depends(scrape_identity)):
     from fastapi.responses import PlainTextResponse
 
-    if role[0] != "admin":
+    if role[0] not in ("admin", "scrape"):
         raise HTTPException(403, "Reviewer required")
     async with engine.connect() as c:
         row = (
@@ -373,6 +387,7 @@ async def my_orders(role: Role):
             buyer=role[1],
         )
         return [dict(row._mapping) for row in rows]
+
 
 from . import portal
 
