@@ -398,9 +398,17 @@ for (const name of ['approve','reject']) {
   $("opsImport").onclick = () => upload(false);
 })();
 
-let session, creating=false
+let session, creating=false, options={}
 function switchMode(create){
  creating=create
+ $('nameRow').hidden=!create
+ $('fullName').required=create
+ $('username').type=create?'email':'text'
+ $('emailLabel').textContent=create?'Email':'Email or existing username'
+ $('forgot').hidden=create||!options.mail
+ $('keep').hidden=create
+ $('show').checked=false
+ $('show').onchange()
  $('signin').setAttribute('aria-pressed',String(!create))
  $('signup').setAttribute('aria-pressed',String(create))
  $('headline').textContent=create?'Create account':'Welcome back'
@@ -424,32 +432,15 @@ async function orders(){
   if(!rows.length)add($('commerce'),'p','Ask the merchant to link your orders after verifying ownership.')
  }catch(e){menu.replaceChildren(new Option('Orders unavailable. Sign in again.',''))}
 }
-$('login').onsubmit=async e=>{
- e.preventDefault()
- $('enter').disabled=true
- $('loginError').textContent=''
- try{
- if(creating && Array.from($('password').value).length<8)throw Error('Use at least 8 characters.')
-  if(creating && $('again').value!==$('password').value)throw Error('Passwords do not match.')
- $('signup').disabled=$('signin').disabled=true
- const r=await fetch(creating?'/api/auth/signup':'/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},
-   body:JSON.stringify({username:val('username'),password:$('password').value}),cache:'no-store'})
-  if(r.status===409)throw Error('Username unavailable. Choose another.')
-  if(r.status===422)throw Error('Use 3–48 lowercase letters, digits, dots, underscores or hyphens. Start with a letter.')
-  if(!r.ok)throw Error(r.status===429?'Login busy or too many attempts. Try again shortly.':r.status===401?'Invalid username or password.':'Sign-in unavailable. Please retry.')
-  if(creating){
-   switchMode(false)
-   $('intro').textContent='Account created. Sign in with your new password.'
-   $('password').focus()
-   return
-  }
-  session=await r.json()
+function dashboard(data){
+ session=data
+ $('verifyEmail').hidden=!(options.mail && session.unverified)
   $('landing').hidden=true
   if(session.role==='customer')orders()
   const buyer=session.role==='customer'
   $('welcome').hidden=true
   $('logout').hidden=false
-  $('logout').textContent=val('username')+' · '+session.role+' · Sign out'
+  $('logout').textContent=session.name+' · '+session.role+' · Sign out'
   $('ops').hidden=buyer
   $('bulk').hidden=session.role==='agent'
   $('buyerPanel').hidden=!buyer
@@ -457,11 +448,69 @@ $('login').onsubmit=async e=>{
   document.querySelector('main').hidden=false
   setTimeout(()=>location.reload(),session.expires_in*1000)
   if(!buyer)$('opsConnect').click()
- }catch(err){$('loginError').textContent=err.message}
- finally{$('signup').disabled=$('signin').disabled=false;$('again').value=$('password').value='';$('enter').disabled=false}
 }
+async function post(path,body={}){
+ const headers={'Content-Type':'application/json','X-Resolve':'1'}
+ if(session)headers.Authorization='Bearer '+session.token
+ const r=await fetch('/api/auth/'+path,{method:'POST',headers,body:JSON.stringify(body)})
+ const data=await r.json().catch(()=>({}))
+ if(!r.ok)throw Error(r.status===429?'Too many attempts. Try again shortly.':r.status===422?'Check your name, email and password length.':data.detail||'Please try again.')
+ return data
+}
+$('show').onchange=()=>{$('password').type=$('again').type=$('show').checked?'text':'password'}
+$('verifyEmail').onclick=async()=>{
+ try{await post('mail/verify');$('verifyEmail').textContent='Check your inbox for a verification link'}
+ catch(e){$('verifyEmail').textContent=e.message}
+}
+$('forgot').onclick=async()=>{
+ if(!val('username').includes('@'))return $('loginError').textContent='Enter your email address above first.'
+ try{await post('mail/reset',{email:val('username')});$('intro').textContent='If registered, check your inbox for a reset link.'}
+ catch(e){$('loginError').textContent=e.message}
+}
+let resetCode
+$('login').onsubmit=async e=>{
+ e.preventDefault()
+ $('enter').disabled=$('signup').disabled=$('signin').disabled=true
+ $('loginError').textContent=''
+ try{
+ const password=$('password').value
+ const email=val('username')
+ if(creating && !resetCode && !val('fullName'))throw Error('Enter your full name.')
+ if(creating && Array.from(password).length<8)throw Error('Use at least 8 characters.')
+ if(creating && $('again').value!==password)throw Error('Passwords do not match.')
+ if(resetCode){
+  await post('finish/reset',{code:resetCode,password})
+  location.reload()
+  return
+ }
+ dashboard(await post(creating?'signup':'login',creating?{email,full_name:val('fullName'),password}:{username:email,password,remember:$('remember').checked}))
+ }catch(err){$('loginError').textContent=err.message}
+ finally{$('signup').disabled=$('signin').disabled=$('enter').disabled=false;$('again').value=$('password').value=''}
+}
+async function boot(){
+ const hash=location.hash.slice(1)
+ if(hash)history.replaceState(null,'','/')
+ try{
+ options=await (await fetch('/api/auth/options')).json()
+ $('google').hidden=!options.google
+ $('forgot').hidden=!options.mail
+ if(hash.startsWith('reset=')){
+  resetCode=hash.slice(6)
+  switchMode(true)
+  for(const id of ['fullName','username']){$(id).required=false;$(id).parentElement.hidden=true}
+  $('signup').parentElement.hidden=$('google').hidden=true
+  $('headline').textContent=$('enter').textContent='Reset password'
+  return
+ }
+ if(hash==='google-error')throw Error('Google sign-in failed. If you registered with email, use your password.')
+ if(hash.startsWith('verify=')){await post('finish/verify',{code:hash.slice(7)});$('intro').textContent='Email verified.'}
+ const restored=await post('restore').catch(()=>null)
+ if(restored&&!session)dashboard(restored)
+ }catch(e){$('loginError').textContent=e.message}
+}
+boot()
 $('logout').onclick=async()=>{
  document.body.replaceChildren()
- try{await fetch('/api/auth/logout',{method:'POST',headers:{Authorization:'Bearer '+session.token},signal:AbortSignal.timeout(3000)})}
- finally{session=null;location.reload()}
+ try{const r=await fetch('/api/auth/logout',{method:'POST',headers:{Authorization:'Bearer '+session.token},signal:AbortSignal.timeout(3000)});if(!r.ok&&r.status!==401)throw Error();session=null;location.reload()}
+ catch{document.body.textContent='Sign-out failed. Please reload and retry.'}
 }

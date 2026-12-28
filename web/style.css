@@ -94,3 +94,7 @@ small{color:#5038b6}
 #ops th{background:#39305e}
 #ops td{border-color:#59529126}
 @media(max-width:600px){header span{display:none}body:before,body:after{width:110vw;height:80vw}#landing{padding-bottom:32px}header{padding:16px}#logout{font-size:12px}}
+#login input[type=checkbox]{width:auto;accent-color:#5940ca;vertical-align:middle}
+#google{display:block;text-align:center;background:#fffc;padding:12px;border-radius:12px;color:#272446;font-weight:600;text-decoration:none;border:1px solid #bdb9de}
+#welcome #forgot{color:#4c32ac;background:none;box-shadow:none;margin:0;padding:0;text-align:right}
+#login .row label{font-size:12px}

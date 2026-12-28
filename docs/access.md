@@ -30,7 +30,7 @@ Use your configured CUSTOMER_ID instead of buyer-01 if different, or a registere
 | CSV imports, attachment downloads, decisions | No | No | Yes | Yes |
 | Internal metrics | No | No | No | Yes |
 
-The API accepts short-lived signed sessions. The browser keeps the token in memory, so a refresh requires another login. Sign out revokes that session in Redis. Missing Redis prevents access. A reset or disable changes the PostgreSQL version checked on subsequent requests. Active sessions expire after 15 minutes. The login budget is six attempts per username per minute. A single simultaneous scrypt check per API process bounds memory but can return 429 during bursts. Static tokens are for isolated fixture tests only. Never serve the verify container as a web server or enable TEST_FIXTURE_AUTH on the API.
+The API accepts short-lived signed sessions. An HttpOnly cookie restores active sessions after refresh. Remember me extends customer sessions to 24 hours. Sign out revokes that session in Redis. Missing Redis prevents access. A reset or disable changes the PostgreSQL version checked on subsequent requests. Active sessions expire after 15 minutes. The login budget is six attempts per username per minute. A single simultaneous scrypt check per API process bounds memory but can return 429 during bursts. Static tokens are for isolated fixture tests only. Never serve the verify container as a web server or enable TEST_FIXTURE_AUTH on the API.
 
 Use a disposable database for verification. The access suite creates accounts and a ticket. The load probe uses a transient agent account. Neither needs real customer data.
 
@@ -43,6 +43,14 @@ Keep this deployment local. TLS, MFA, delegated identity administration, access 
 
 Compose enables SQLAlchemy connection reuse only for the API. Budget up to eight connections per ASGI process plus separate worker and maintenance connections. The API waits up to five seconds for an available connection. Keep API_POOL unset in workers because they create new event loops per task.
 
-### Customer signup (005j)
+### Customer signup (005k)
 
-Select Create account at the sign-in screen. Use a lowercase username starting with a letter, 3–48 characters, and an 8–128 character password. Staff provisioning remains operator-only. The database creates a separate customer with risk score 30 to require manual review pending verification. No order is assigned automatically. A trusted merchant must independently verify ownership and associate orders with the generated buyer ID through its own provisioning process. There is no public order linking or email verification yet. The local signup budget is 20 attempts per desk per minute. Run `docker compose run --rm --build verify python -m tests.signup` on disposable data.
+Select Create account at the sign-in screen. Enter a full name, email and 8–128 character password. Staff provisioning remains operator-only. The database creates a separate customer with risk score 30 to require manual review pending verification. No order is assigned automatically. A trusted merchant must independently verify ownership and associate orders with the generated buyer ID through its own provisioning process. Email verification is optional and does not establish order ownership. The local signup budget is 20 attempts per desk per minute. Run `docker compose run --rm --build verify python -m tests.signup` on disposable data.
+
+## Optional providers
+
+Keep credentials in the local .env only. Set PUBLIC_ORIGIN to the exact browser origin (default http://localhost:8080). Use HTTPS outside local development. After changing settings run `docker compose up -d --force-recreate api web`.
+
+For Google create a web OAuth client in Google Cloud, configure consent and test users and register http://localhost:8080/api/auth/google/callback as the redirect URI. Use your own origin for deployment. Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET. Login uses an authorization code, one-use state and Google userinfo. Existing password accounts are never silently linked by email. Sign in using the original provider.
+
+To enable verification and password recovery set SMTP_HOST, SMTP_PORT (implicit TLS, default 465), SMTP_FROM, SMTP_USER and SMTP_PASSWORD. Verification is initiated inside the customer dashboard. Reset is available for email/password customers. Links expire after 15 minutes. Mail is best-effort without retry. Legacy username accounts retain operator resets. No credentials are included. Use a test mailbox before release.

@@ -5,14 +5,18 @@
 <h1 id="headline">Welcome back</h1>
 <p id="intro">Sign in to your ResolveAI workspace.</p>
 <div class="tabs"><button id="signin" aria-pressed="true">Sign in</button><button id="signup" aria-pressed="false">Create account</button></div>
+<a id="google" hidden href="/api/auth/google">Continue with Google</a>
 <form id="login">
-<label>Username<input id="username" autocomplete="username" required maxlength="48" placeholder="Enter your username"></label>
+<label id="nameRow" hidden>Full name<input id="fullName" maxlength="100" autocomplete="name" placeholder="Aparna Singh"></label>
+<label><span id="emailLabel">Email or existing username</span><input id="username" autocomplete="username" required maxlength="254" placeholder="you@example.com"></label>
 <label>Password<input id="password" type="password" required autocomplete="current-password" maxlength="128" placeholder="Enter your password"></label>
 <label id="repeat" hidden>Confirm password<input id="again" type="password" autocomplete="new-password" placeholder="Repeat your password"></label>
+<div class="row"><label><input type="checkbox" id="show"> Show password</label><label id="keep"><input type="checkbox" id="remember"> Remember me</label></div>
+<button id="forgot" hidden type="button">Forgot password?</button>
 <p role="alert" id="loginError"></p><button id="enter">Sign in →</button></form>
 </section></div>
 <main hidden><section id="buyerPanel"><small>01 &nbsp; / &nbsp; INTAKE</small><h1>Report an issue</h1>
-<form id="intake">
+<button id="verifyEmail" hidden>Send verification email</button><form id="intake">
 <label>Workflow<select id="domain"><option value="commerce">Commerce</option><option value="medical">Medical audit</option><option value="engineering">Engineering audit</option><option value="civic">Civic audit</option></select></label>
 <div id="commerce"><label>Order ID<select id="order" required><option value="">Loading orders…</option></select></label>
 <div class="row"><label>Payment<select id="method" disabled><option>UPI</option><option>COD</option></select></label><label>Request<select id="action"><option>refund</option><option>replacement</option></select></label><label>Issue<select id="issue"><option>damaged</option><option>missing</option><option>wrong</option></select></label></div></div>
