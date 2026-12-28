@@ -1,7 +1,7 @@
 # Phase 5.5 operations
 
 Use a disposable Compose project. Avoid running two branches against one database.
-Revision 005h follows 005. Rebase the separate Phase 6 migration onto 005h before combining branches.
+Revision 005i follows 005h and 005. Rebase the separate Phase 6 migration onto 005i before combining branches.
 The local web port must be free. Use fresh credentials and keep backups outside version control.
 
 ```bash

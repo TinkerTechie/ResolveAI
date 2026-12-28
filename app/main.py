@@ -9,8 +9,10 @@ from .graph import execute
 from .media import media_type, store
 from .guard import redact
 from .jobs import dispatch
+from .sessions import principal, router
 
 api = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+api.include_router(router)
 customer, admin, owner = [
     os.environ[k] for k in ("CUSTOMER_TOKEN", "ADMIN_TOKEN", "CUSTOMER_ID")
 ]
@@ -23,9 +25,11 @@ Ref = Annotated[str, Field(pattern=r"^[A-Z0-9-]{1,40}$")]
 
 
 async def auth(authorization: Annotated[str, Header()] = ""):
+    if os.getenv("TEST_FIXTURE_AUTH") != "1" or authorization.count(".") == 2:
+        return await principal(authorization)
     for name, tok in [("customer", customer), ("admin", admin)]:
         if hmac.compare_digest(authorization.encode(), ("Bearer " + tok).encode()):
-            return (name, owner)
+            return (name, owner, "ops")
     if authorization.startswith("Bearer ") and 32 <= len(authorization[7:]) <= 128:
         digest = hashlib.sha256(authorization[7:].encode()).hexdigest()
         async with engine.begin() as c:
@@ -38,11 +42,11 @@ async def auth(authorization: Annotated[str, Header()] = ""):
                 )
             ).scalar()
         if buyer:
-            return ("customer", buyer)
+            return ("customer", buyer, buyer)
     raise HTTPException(401, "Unauthorized")
 
 
-Role = Annotated[tuple[str, str], Depends(auth)]
+Role = Annotated[tuple[str, str, str], Depends(auth)]
 
 
 @api.exception_handler(RequestValidationError)
@@ -159,7 +163,7 @@ async def submit(
             return {"id": old.id}
         if data:
             await asyncio.to_thread(store, p["object"], data)
-        await audit(c, tid, "received", role[0], start, {})
+        await audit(c, tid, "received", "customer:" + role[2], start, {})
     try:
         await asyncio.wait_for(asyncio.to_thread(dispatch.delay, str(tid)), 3)
     except Exception:
@@ -174,7 +178,7 @@ async def get(tid: uuid.UUID, role: Role):
             await run(
                 c,
                 "SELECT id,state,domain,packet FROM tickets WHERE id=:i AND (owner_id=:o OR (:staff AND owner_id IN (SELECT id FROM customers WHERE desk=:o)))",
-                staff=role[0] == "admin",
+                staff=role[0] != "customer",
                 i=tid,
                 o=role[1],
             )
@@ -182,7 +186,7 @@ async def get(tid: uuid.UUID, role: Role):
         if not t:
             raise HTTPException(404)
         result = dict(id=t.id, state=t.state, domain=t.domain)
-        if role[0] == "admin":
+        if role[0] != "customer":
             result.update(
                 packet=t.packet,
                 logs=[
@@ -199,7 +203,7 @@ async def get(tid: uuid.UUID, role: Role):
 
 @api.get("/api/review")
 async def queue(role: Role):
-    if role[0] != "admin":
+    if role[0] == "customer":
         raise HTTPException(403)
     async with engine.begin() as c:
         return [
@@ -214,7 +218,7 @@ async def queue(role: Role):
 
 @api.post("/api/tickets/{tid}/decision")
 async def decide(tid: uuid.UUID, role: Role, key: Key, body: Decision):
-    if role[0] != "admin":
+    if role[0] not in ("admin", "manager"):
         raise HTTPException(403)
     trace.set([])
     start = time.monotonic()
@@ -233,10 +237,15 @@ async def decide(tid: uuid.UUID, role: Role, key: Key, body: Decision):
             old = (
                 await run(c, "SELECT * FROM decisions WHERE ticket_id=:i", i=tid)
             ).first()
-            if old and (old.decision_key, old.approve, old.note) == (
-                key,
-                body.approve,
-                body.note,
+            if (
+                old
+                and old.reviewer == role[2]
+                and (old.decision_key, old.approve, old.note)
+                == (
+                    key,
+                    body.approve,
+                    body.note,
+                )
             ):
                 return {"state": t.state}
             raise HTTPException(409, "No pending review")
@@ -245,16 +254,17 @@ async def decide(tid: uuid.UUID, role: Role, key: Key, body: Decision):
         if not (
             await run(
                 c,
-                "INSERT INTO decisions VALUES(:i,'ops',:k,:a,:n) ON CONFLICT DO NOTHING RETURNING ticket_id",
+                "INSERT INTO decisions VALUES(:i,:reviewer,:k,:a,:n) ON CONFLICT DO NOTHING RETURNING ticket_id",
                 i=tid,
+                reviewer=role[2],
                 k=key,
                 a=body.approve,
                 n=body.note,
             )
         ).first():
             raise HTTPException(409)
-        state, packet = await execute(c, t._mapping, body.approve)
-        await audit(c, tid, state, "reviewer:ops", start, packet)
+        state, packet = await execute(c, t._mapping, body.approve, role[2])
+        await audit(c, tid, state, "reviewer:" + role[2], start, packet)
         return {"state": state}
 
 
@@ -262,7 +272,7 @@ async def decide(tid: uuid.UUID, role: Role, key: Key, body: Decision):
 async def attachment(tid: uuid.UUID, role: Role):
     from fastapi import Response
 
-    if role[0] != "admin":
+    if role[0] not in ("admin", "manager"):
         raise HTTPException(403)
     trace.set([])
     start = time.monotonic()
@@ -280,7 +290,9 @@ async def attachment(tid: uuid.UUID, role: Role):
         data = await asyncio.to_thread(store, row.payload["object"])
         if hashlib.sha256(data).hexdigest() != row.payload.get("media_hash"):
             raise HTTPException(409, "Evidence changed")
-        await audit(c, tid, "restricted attachment access", "reviewer:ops", start, {})
+        await audit(
+            c, tid, "restricted attachment access", "reviewer:" + role[2], start, {}
+        )
     return Response(
         data,
         media_type="application/octet-stream",

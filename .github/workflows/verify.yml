@@ -19,6 +19,7 @@ jobs:
       - run: docker compose run --rm verify python -m evals.run
       - run: docker compose run --rm verify python -m tests.live
       - run: docker compose run --rm verify python -m tests.hardening
+      - run: docker compose run --rm verify python -m tests.access
       - run: docker compose run --rm verify python -m tests.load
       - run: bash infra/backup.sh drill "$(bash infra/backup.sh backup)"
       - run: curl --fail http://localhost:8080/

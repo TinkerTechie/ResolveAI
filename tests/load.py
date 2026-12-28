@@ -3,21 +3,29 @@
 import asyncio
 import math
 import os
+import secrets
 import time
 from collections import Counter
 
+import psycopg
 from httpx import AsyncClient, HTTPError
 
+from app.accounts import encode
 
-async def check():
+
+async def check(name, password):
     timings = []
     statuses = Counter()
     async with AsyncClient(
         base_url="http://api:8000",
         timeout=5,
         trust_env=False,
-        headers={"Authorization": "Bearer " + os.environ["ADMIN_TOKEN"]},
     ) as c:
+        r = await c.post(
+            "/api/auth/login", json={"username": name, "password": password}
+        )
+        r.raise_for_status()
+        c.headers["Authorization"] = "Bearer " + r.json()["token"]
 
         async def reader():
             for _ in range(20):
@@ -39,4 +47,16 @@ async def check():
         raise SystemExit(1)
 
 
-asyncio.run(check())
+name = "probe" + secrets.token_hex(12)
+password = secrets.token_hex(32)
+with psycopg.connect(
+    os.environ["DATABASE_URL"].replace("+asyncpg", ""), autocommit=True
+) as db:
+    db.execute(
+        "INSERT INTO accounts(username,desk,access_role,password_hash) VALUES(%s,%s,'agent',%s)",
+        (name, os.environ["CUSTOMER_ID"], encode(password)),
+    )
+    try:
+        asyncio.run(check(name, password))
+    finally:
+        db.execute("DELETE FROM accounts WHERE username=%s", (name,))

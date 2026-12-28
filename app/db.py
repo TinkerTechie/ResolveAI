@@ -4,8 +4,14 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy import text, event
 from sqlalchemy.pool import NullPool
 
+# ASGI serves one long-lived event loop per process. Celery creates a loop per task.
+pool_options = (
+    dict(pool_size=5, max_overflow=3, pool_timeout=5, pool_pre_ping=True)
+    if os.getenv("API_POOL") == "1"
+    else dict(poolclass=NullPool)
+)
 engine = create_async_engine(
-    os.environ["DATABASE_URL"], poolclass=NullPool, connect_args={"command_timeout": 15}
+    os.environ["DATABASE_URL"], connect_args={"command_timeout": 15}, **pool_options
 )
 trace = ContextVar("trace", default=None)
 

@@ -1,7 +1,7 @@
 x-app: &app
   build: .
   restart: unless-stopped
-  environment:
+  environment: &runtime
     EMBED_URL: ${EMBED_URL:-}
     EMBED_MODEL: ${EMBED_MODEL:-}
     CUSTOMER_ID: ${CUSTOMER_ID:?}
@@ -60,6 +60,8 @@ services:
       DATABASE_URL: postgresql+asyncpg://resolve:${POSTGRES_PASSWORD:?}@db/resolve
       CUSTOMER_TOKEN: ${CUSTOMER_TOKEN:?}
       ADMIN_TOKEN: ${ADMIN_TOKEN:?}
+      JWT_SECRET: ${JWT_SECRET:?}
+      TEST_FIXTURE_AUTH: "1"
       EMBED_URL: ${EMBED_URL:-}
       EMBED_MODEL: ${EMBED_MODEL:-}
       CUSTOMER_ID: ${CUSTOMER_ID:?}
@@ -69,6 +71,10 @@ services:
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?}
     command: ["python","-m","tests.integration"]
   api:
+    environment:
+      <<: *runtime
+      API_POOL: "1"
+      JWT_SECRET: ${JWT_SECRET:?}
     healthcheck:
       test: ["CMD","python","-c","import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready',timeout=4)"]
       interval: 20s

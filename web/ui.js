@@ -2,12 +2,13 @@ const $=id=>document.getElementById(id),val=id=>$(id).value.trim()
 function add(root,tag,value){const n=document.createElement(tag);n.textContent=value;root.append(n);return n}
 function failure(e){$('error').textContent=e.message}
 async function request(path,admin=true,body,key){
- const token=val(admin?'admin':'customer')
- if(!token)throw Error('Enter the relevant access token first.')
+ const token=session?.token
+ if(!token)throw Error('Sign in first.')
  const headers={Authorization:'Bearer '+token}
  if(key)headers['Idempotency-Key']=key
  if(typeof body==='string')headers['Content-Type']='application/json'
  const res=await fetch('/api/'+path,{method:body?'POST':'GET',headers,body,cache:'no-store'})
+ if(res.status===401)location.reload()
  if(!res.ok)throw Error(res.status+' · '+(await res.json().catch(()=>({}))).detail)
  return path.endsWith('attachment')?res.blob():res.json()
 }
@@ -40,7 +41,7 @@ $('intake').onsubmit=async e=>{
  const reply=add(panel,'p','Queued…')
  async function poll(){try{const r=await request('tickets/'+id,false);reply.textContent='Request · '+r.state;if(r.state!=='queued')clearInterval(customerTimer)}catch(e){clearInterval(customerTimer);reply.textContent=e.message}}
  customerTimer=setInterval(poll,2500);poll()
- $('tid').value=id;if(val('admin'))watch()
+ $('tid').value=id;
  }catch(e){$('conversation').textContent=e.message}finally{$('send').disabled=false}
 }
 $('queue').onclick=async()=>{try{
@@ -59,7 +60,7 @@ function watch(){
  try{
  const r=await request('tickets/'+encodeURIComponent(id))
  if(current!==id)return
- if(!r.logs)throw Error('Use a reviewer token.')
+ if(!r.logs)throw Error('Staff access required.')
  const root=$('report');root.replaceChildren()
  add(root,'b',r.domain+' / '+r.state);add(root,'p',id)
  const p=r.packet
@@ -70,7 +71,7 @@ function watch(){
  add(root,'b',c.verification_status+' · '+c.claim)
  for(const ref of c.citations)add(root,'p','['+ref.id+'] '+ref.body)
  }
- if(Object.keys(p.media).length){
+ if(session.role!=='agent' && Object.keys(p.media).length){
  add(root,'pre',JSON.stringify(p.media,null,2))
  add(root,'button','Download restricted evidence').onclick=async()=>{try{const b=await request('tickets/'+id+'/attachment');const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='evidence.bin';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}catch(e){failure(e)}}
  }}
@@ -78,7 +79,7 @@ function watch(){
  const d=add(root,'details','');add(d,'summary',log.event+' · '+log.latency_ms+' ms · cache '+log.cache)
  add(d,'pre',log.sql_digests.map(x=>x.sql+'\n'+x.digest).join('\n\n'))
  }
- $('controls').hidden=r.state!=='review'
+ $('controls').hidden=session.role==='agent'||r.state!=='review'
     if(r.state==='review' && !reason.disabled) updateChoices()
     
  $('approve').textContent=r.domain==='commerce'?'Approve remedy':'Accept audit record'
@@ -88,7 +89,6 @@ function watch(){
  traceTimer=setInterval(poll,2500);poll()
 }
 $('watch').onclick=watch
-$('admin').oninput=()=>{clearInterval(traceTimer);current=null;$('report').replaceChildren();$('pending').replaceChildren();$('controls').hidden=true}
 
 const decisionFeedbackV1 = document.createElement('p');
 
@@ -125,7 +125,6 @@ function updateChoices() {
 
 reason.onchange = updateChoices;
 
-$('admin').addEventListener('input', () => feedback(''));
 
 for (const name of ['approve','reject']) {
 
@@ -192,12 +191,12 @@ for (const name of ['approve','reject']) {
 (() => {
   const home = document.querySelector("main");
   const panel = document.createElement("section");
-  panel.id = "ops";
+  panel.id = 'ops';panel.hidden=true;
   panel.innerHTML = `
 <div class="row"><div><small>COMMERCE · OPERATIONS</small><h1>Complaint overview</h1></div>
 <button id="opsConnect">Load dashboard</button></div>
-<p>Enter the reviewer token below, then load the dashboard. Upload claim_id, order_id, complaint, issue, action. Payment and customer are looked up by order ID.</p>
-<div class="row"><input aria-label="Choose complaints CSV" id="opsFile" type="file" accept=".csv"><button id="opsPreview">Validate CSV</button><button disabled id="opsImport">Import now</button></div>
+<div id="bulk"><p>Upload claim_id, order_id, complaint, issue, action. Payment and customer are looked up by order ID.</p>
+<div class="row"><input aria-label="Choose complaints CSV" id="opsFile" type="file" accept=".csv"><button id="opsPreview">Validate CSV</button><button disabled id="opsImport">Import now</button></div></div>
 <p id="opsNote" role="status"></p>
 <div hidden id="opsData"><div class="row"><select id="opsBuyer" aria-label="Customer"><option value="">All customers</option></select><select id="opsBatch" aria-label="Select batch"></select>
 <select id="opsState" aria-label="Filter status"><option value="">All states</option><option>queued</option><option>review</option><option>closed</option><option>blocked</option><option>rejected</option></select></div>
@@ -221,7 +220,6 @@ for (const name of ['approve','reject']) {
     batch = "";
     offset = 0;
   }
-  $("admin").addEventListener("input", reset);
   $("opsFile").onchange = () => {
     checked = null;
     $("opsImport").disabled = true;
@@ -399,3 +397,33 @@ for (const name of ['approve','reject']) {
   $("opsPreview").onclick = () => upload(true);
   $("opsImport").onclick = () => upload(false);
 })();
+
+let session
+$('login').onsubmit=async e=>{
+ e.preventDefault()
+ $('enter').disabled=true
+ $('loginError').textContent=''
+ try{
+  const r=await fetch('/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({username:val('username'),password:$('password').value}),cache:'no-store'})
+  if(!r.ok)throw Error(r.status===429?'Login busy or too many attempts. Try again shortly.':r.status===401?'Invalid username or password.':'Sign-in unavailable. Please retry.')
+  session=await r.json()
+  const buyer=session.role==='customer'
+  $('welcome').hidden=true
+  $('logout').hidden=false
+  $('logout').textContent=val('username')+' · '+session.role+' · Sign out'
+  $('ops').hidden=buyer
+  $('bulk').hidden=session.role==='agent'
+  $('buyerPanel').hidden=!buyer
+  $('staffPanel').hidden=buyer
+  document.querySelector('main').hidden=false
+  setTimeout(()=>location.reload(),session.expires_in*1000)
+  if(!buyer)$('opsConnect').click()
+ }catch(err){$('loginError').textContent=err.message}
+ finally{$('password').value='';$('enter').disabled=false}
+}
+$('logout').onclick=async()=>{
+ document.body.replaceChildren()
+ try{await fetch('/api/auth/logout',{method:'POST',headers:{Authorization:'Bearer '+session.token},signal:AbortSignal.timeout(3000)})}
+ finally{session=null;location.reload()}
+}
