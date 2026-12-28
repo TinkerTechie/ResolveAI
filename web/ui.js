@@ -196,13 +196,13 @@ for (const name of ['approve','reject']) {
   panel.innerHTML = `
 <div class="row"><div><small>COMMERCE · OPERATIONS</small><h1>Complaint overview</h1></div>
 <button id="opsConnect">Load dashboard</button></div>
-<p>Enter the reviewer token below, then load the dashboard. All figures cover the selected batch or all commerce tickets for this account.</p>
+<p>Enter the reviewer token below, then load the dashboard. Upload claim_id, order_id, complaint, issue, action. Payment and customer are looked up by order ID.</p>
 <div class="row"><input aria-label="Choose complaints CSV" id="opsFile" type="file" accept=".csv"><button id="opsPreview">Validate CSV</button><button disabled id="opsImport">Import now</button></div>
 <p id="opsNote" role="status"></p>
-<div hidden id="opsData"><div class="row"><select id="opsBatch" aria-label="Select batch"></select>
+<div hidden id="opsData"><div class="row"><select id="opsBuyer" aria-label="Customer"><option value="">All customers</option></select><select id="opsBatch" aria-label="Select batch"></select>
 <select id="opsState" aria-label="Filter status"><option value="">All states</option><option>queued</option><option>review</option><option>closed</option><option>blocked</option><option>rejected</option></select></div>
-<div id="opsCards"></div><p id="opsIssues"></p>
-<div class="opsScroll"><table><thead><tr><th>Order</th><th>Issue</th><th>Requested</th><th>State</th><th>Result or review reason</th><th>Evidence</th></tr></thead><tbody id="opsRows"></tbody></table></div>
+<p id="opsHistory"></p><div id="opsCards"></div><p id="opsIssues"></p>
+<div class="opsScroll"><table><thead><tr><th>Customer</th><th>Order</th><th>Issue</th><th>Requested</th><th>State</th><th>Result or review reason</th><th>Evidence</th></tr></thead><tbody id="opsRows"></tbody></table></div>
 <div class="row"><button id="opsPrev">Previous</button><p id="opsPage"></p><button id="opsNext">Next</button></div></div>`;
   home.before(panel);
   let timer,
@@ -216,7 +216,7 @@ for (const name of ['approve','reject']) {
     clearInterval(timer);
     checked = null;
     $("opsImport").disabled = true;
-    $("opsData").hidden = true;
+    $("opsData").hidden = true; $("opsBuyer").replaceChildren(); $("opsRows").replaceChildren();
     note("");
     batch = "";
     offset = 0;
@@ -232,12 +232,18 @@ for (const name of ['approve','reject']) {
     try {
       const params = new URLSearchParams({
         batch,
-        state: val("opsState"),
+        buyer:val("opsBuyer"),state: val("opsState"),
         offset,
       });
       const r = await request("operations?" + params);
       if (mine !== revision) return;
       $("opsData").hidden = false;
+      const buyers=$("opsBuyer"), id=buyers.value
+      buyers.replaceChildren(new Option("All customers",""))
+      for(const b of r.profiles)buyers.add(new Option(b.id+" · "+b.city,b.id))
+      buyers.value=id
+      const info=r.profiles.find(b=>b.id===id)
+      $("opsHistory").textContent=info?"Lifetime · "+info.orders+" orders · "+info.remedies+" remedies · ₹"+info.refunds+" refunded · highest risk "+info.risk+"/100":""
       const select = $("opsBatch");
       select.replaceChildren(new Option("All commerce tickets", ""));
       for (const b of r.batches)
@@ -258,7 +264,7 @@ for (const name of ['approve','reject']) {
       const cards = $("opsCards");
       cards.replaceChildren();
       for (const [k, v] of Object.entries({
-        Total: c.total,
+        Customers:c.buyers, Total: c.total,
         Queued: c.queued,
         "Needs review": c.review,
         Closed: c.closed,
@@ -280,7 +286,7 @@ for (const name of ['approve','reject']) {
       for (const t of r.tickets) {
         const tr = add(rows, "tr", "");
         for (const v of [
-          t.order_id,
+          t.owner_id,t.order_id,
           t.issue,
           t.requested,
           t.state,
@@ -324,6 +330,7 @@ for (const name of ['approve','reject']) {
     offset += 50;
     refresh();
   };
+  $("opsBuyer").onchange=()=>{offset=0;refresh()}
   $("opsState").onchange = () => {
     offset = 0;
     refresh();
@@ -378,7 +385,7 @@ for (const name of ['approve','reject']) {
       if (!preview || !result.new) {
         batch = result.batch;
         offset = 0;
-        $("opsState").value = "";
+        $("opsBuyer").value=""; $("opsState").value = "";
         connect();
       }
     } catch (e) {
