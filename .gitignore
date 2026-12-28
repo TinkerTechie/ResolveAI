@@ -16,3 +16,8 @@ __pycache__/
 fix_approval.py
 
 phase5-complaints.csv
+
+backups/
+*.dump
+.env.*
+!.env.example

@@ -69,6 +69,11 @@ services:
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?}
     command: ["python","-m","tests.integration"]
   api:
+    healthcheck:
+      test: ["CMD","python","-c","import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready',timeout=4)"]
+      interval: 20s
+      timeout: 6s
+      retries: 3
     <<: *app
   worker:
     <<: *app

@@ -1,0 +1,17 @@
+groups:
+  - name: resolveai
+    rules:
+      - alert: ResolveQueueStalled
+        expr: resolveai_oldest_queued_seconds > 300
+        for: 2m
+        annotations:
+          summary: Check Redis, worker capacity and beat scheduling.
+      - alert: ResolveRetriesExhausted
+        expr: delta(resolveai_exhausted[10m]) > 0
+        annotations:
+          summary: Inspect retry_exhausted audit entries and reconcile actions before intervention.
+      - alert: ResolveScrapeFailed
+        expr: up{job="resolveai"} == 0
+        for: 2m
+        annotations:
+          summary: Check API, database and scrape credentials.

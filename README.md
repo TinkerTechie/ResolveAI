@@ -67,3 +67,7 @@ See evals/results.json. Seventy synthetic cases evaluate adapter routing, exact 
 3. Validate policy text, threshold calibration, time zone, claims and order feed with business owners. The reference check uses database current_date. Sign and version order evidence. Redaction is heuristic. Secure retained free text, set deletion schedules for media and orphaned objects, sandbox media parsing, scan uploads and review privacy requirements before real use.
 4. Load-test contention, reconcile journal totals, test backup recovery and worker crashes. Monitor queue age, stuck claims, external failures and rejected mutations. Add durable dead-letter handling, quotas, external audit export and reviewed data retention. Use real annotated multilingual inputs and signed evidence for acceptance.
 5. The frontend supports one intake exchange per ticket with live state updates. Follow-up chat, generative models, clinical decisions, engineering certifications, payment settlement, WhatsApp approvals and multi-tenant billing are outside this build.
+
+### Phase 5.5 reliability checks
+
+See [worker recovery, monitoring and restore drills](docs/hardening.md) before updating an existing database. This branch starts from Phase 5. Use a separate Compose project if you already applied Phase 6.

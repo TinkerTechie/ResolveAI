@@ -295,3 +295,55 @@ async def attachment(tid: uuid.UUID, role: Role):
 from .operations import register
 
 register(api, Role, Key, Ticket, owner)
+
+
+@api.get("/live")
+async def live():
+    return {"alive": True}
+
+
+@api.get("/ready")
+async def ready():
+    from redis.asyncio import Redis
+
+    try:
+        async with asyncio.timeout(3):
+            async with engine.connect() as c:
+                await run(c, "SELECT attempts, retry_at FROM tickets LIMIT 0")
+            async with Redis.from_url(os.environ["REDIS_URL"]) as redis:
+                if not await redis.ping():
+                    raise RuntimeError()
+    except Exception:
+        raise HTTPException(503, "Dependencies unavailable") from None
+    return {"ready": True}
+
+
+@api.get("/metrics")
+async def metrics(role: Role):
+    from fastapi.responses import PlainTextResponse
+
+    if role[0] != "admin":
+        raise HTTPException(403, "Reviewer required")
+    async with engine.connect() as c:
+        row = (
+            (
+                await run(
+                    c,
+                    """SELECT
+            count(*) FILTER (WHERE state='queued') AS queued,
+            count(*) FILTER (WHERE state='review') AS review,
+            count(*) FILTER (WHERE state='blocked') AS blocked,
+            count(*) FILTER (WHERE state='blocked' AND attempts>=4 AND retry_at IS NULL) AS exhausted,
+            coalesce(greatest(0,extract(epoch FROM now()-min(created_at)
+                FILTER (WHERE state='queued'))),0)::bigint AS oldest_queued_seconds
+            FROM tickets""",
+                )
+            )
+            .mappings()
+            .one()
+        )
+    return PlainTextResponse(
+        "".join(
+            f"# TYPE resolveai_{k} gauge\nresolveai_{k} {v}\n" for k, v in row.items()
+        )
+    )
