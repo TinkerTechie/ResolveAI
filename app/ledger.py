@@ -13,10 +13,11 @@ async def lock_order(c, t):
         (
             await run(
                 c,
-                """SELECT o.*,current_date-delivered AS age,
+                """SELECT o.id,o.owner_id,o.amount,o.method,o.resolved,o.confirmed_issue,
+    greatest(o.risk_score,coalesce(buyer.risk_score,0)) AS risk_score,current_date-delivered AS age,
     (SELECT count(DISTINCT order_id) FROM tickets WHERE owner_id=o.owner_id AND created_at>=now()-interval '30 days')>2 OR EXISTS(SELECT 1 FROM ticket_actions a JOIN orders b ON b.id=a.order_id
     WHERE b.owner_id=o.owner_id AND a.created_at>now()-interval '30 days') AS repeat
-    FROM orders o WHERE id=:id AND owner_id=:owner FOR UPDATE OF o""",
+    FROM orders o LEFT JOIN customers buyer ON buyer.id=o.owner_id WHERE o.id=:id AND o.owner_id=:owner FOR UPDATE OF o""",
                 id=t["order_id"],
                 owner=t["owner_id"],
             )

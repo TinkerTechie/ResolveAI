@@ -22,14 +22,27 @@ Key = Annotated[
 Ref = Annotated[str, Field(pattern=r"^[A-Z0-9-]{1,40}$")]
 
 
-def auth(authorization: Annotated[str, Header()] = ""):
+async def auth(authorization: Annotated[str, Header()] = ""):
     for name, tok in [("customer", customer), ("admin", admin)]:
         if hmac.compare_digest(authorization.encode(), ("Bearer " + tok).encode()):
-            return name
+            return (name, owner)
+    if authorization.startswith("Bearer ") and 32 <= len(authorization[7:]) <= 128:
+        digest = hashlib.sha256(authorization[7:].encode()).hexdigest()
+        async with engine.begin() as c:
+            buyer = (
+                await run(
+                    c,
+                    "SELECT id FROM customers WHERE desk=:d AND token_digest=:h",
+                    d=owner,
+                    h=digest,
+                )
+            ).scalar()
+        if buyer:
+            return ("customer", buyer)
     raise HTTPException(401, "Unauthorized")
 
 
-Role = Annotated[str, Depends(auth)]
+Role = Annotated[tuple[str, str], Depends(auth)]
 
 
 @api.exception_handler(RequestValidationError)
@@ -81,7 +94,7 @@ async def submit(
     payload: Annotated[str, Form()],
     file: UploadFile | None = None,
 ):
-    if role != "customer":
+    if role[0] != "customer":
         raise HTTPException(403)
     try:
         p = Ticket.model_validate_json(payload).model_dump()
@@ -113,7 +126,7 @@ async def submit(
                     c,
                     "SELECT id FROM orders WHERE id=:i AND owner_id=:o",
                     i=p["order_id"],
-                    o=owner,
+                    o=role[1],
                 )
             ).first()
         ):
@@ -124,7 +137,7 @@ async def submit(
                 """INSERT INTO tickets(id,owner_id,request_key,fingerprint,domain,order_id,payload)
         VALUES(:i,:o,:k,:f,:d,:r,cast(:p as jsonb)) ON CONFLICT(owner_id,request_key) DO NOTHING RETURNING id""",
                 i=tid,
-                o=owner,
+                o=role[1],
                 k=key,
                 f=fp,
                 d=p["domain"],
@@ -137,7 +150,7 @@ async def submit(
                 await run(
                     c,
                     "SELECT id,fingerprint FROM tickets WHERE owner_id=:o AND request_key=:k",
-                    o=owner,
+                    o=role[1],
                     k=key,
                 )
             ).one()
@@ -146,7 +159,7 @@ async def submit(
             return {"id": old.id}
         if data:
             await asyncio.to_thread(store, p["object"], data)
-        await audit(c, tid, "received", role, start, {})
+        await audit(c, tid, "received", role[0], start, {})
     try:
         await asyncio.wait_for(asyncio.to_thread(dispatch.delay, str(tid)), 3)
     except Exception:
@@ -160,15 +173,16 @@ async def get(tid: uuid.UUID, role: Role):
         t = (
             await run(
                 c,
-                "SELECT id,state,domain,packet FROM tickets WHERE id=:i AND owner_id=:o",
+                "SELECT id,state,domain,packet FROM tickets WHERE id=:i AND (owner_id=:o OR (:staff AND owner_id IN (SELECT id FROM customers WHERE desk=:o)))",
+                staff=role[0] == "admin",
                 i=tid,
-                o=owner,
+                o=role[1],
             )
         ).first()
         if not t:
             raise HTTPException(404)
         result = dict(id=t.id, state=t.state, domain=t.domain)
-        if role == "admin":
+        if role[0] == "admin":
             result.update(
                 packet=t.packet,
                 logs=[
@@ -185,22 +199,22 @@ async def get(tid: uuid.UUID, role: Role):
 
 @api.get("/api/review")
 async def queue(role: Role):
-    if role != "admin":
+    if role[0] != "admin":
         raise HTTPException(403)
     async with engine.begin() as c:
         return [
             dict(r._mapping)
             for r in await run(
                 c,
-                "SELECT id,domain,created_at FROM tickets WHERE owner_id=:o AND state='review' ORDER BY created_at LIMIT 100",
-                o=owner,
+                "SELECT id,domain,created_at FROM tickets WHERE (owner_id=:o OR owner_id IN (SELECT id FROM customers WHERE desk=:o)) AND state='review' ORDER BY created_at LIMIT 100",
+                o=role[1],
             )
         ]
 
 
 @api.post("/api/tickets/{tid}/decision")
 async def decide(tid: uuid.UUID, role: Role, key: Key, body: Decision):
-    if role != "admin":
+    if role[0] != "admin":
         raise HTTPException(403)
     trace.set([])
     start = time.monotonic()
@@ -208,9 +222,9 @@ async def decide(tid: uuid.UUID, role: Role, key: Key, body: Decision):
         t = (
             await run(
                 c,
-                "SELECT * FROM tickets WHERE id=:i AND owner_id=:o FOR UPDATE",
+                "SELECT * FROM tickets WHERE id=:i AND (owner_id=:o OR owner_id IN (SELECT id FROM customers WHERE desk=:o)) FOR UPDATE",
                 i=tid,
-                o=owner,
+                o=role[1],
             )
         ).first()
         if not t:
@@ -248,7 +262,7 @@ async def decide(tid: uuid.UUID, role: Role, key: Key, body: Decision):
 async def attachment(tid: uuid.UUID, role: Role):
     from fastapi import Response
 
-    if role != "admin":
+    if role[0] != "admin":
         raise HTTPException(403)
     trace.set([])
     start = time.monotonic()
@@ -256,9 +270,9 @@ async def attachment(tid: uuid.UUID, role: Role):
         row = (
             await run(
                 c,
-                "SELECT payload,packet FROM tickets WHERE id=:i AND owner_id=:o",
+                "SELECT payload,packet FROM tickets WHERE id=:i AND (owner_id=:o OR owner_id IN (SELECT id FROM customers WHERE desk=:o))",
                 i=tid,
-                o=owner,
+                o=role[1],
             )
         ).first()
         if not row or not row.packet or not row.payload.get("object"):
@@ -277,5 +291,7 @@ async def attachment(tid: uuid.UUID, role: Role):
         },
     )
 
+
 from .operations import register
+
 register(api, Role, Key, Ticket, owner)

@@ -1,41 +1,45 @@
-# ResolveAI Operations add-on
+# Phase 5 • Multi-customer operations
 
-Extract ResolveAI-Operations.zip into Downloads. In the existing ResolveAI folder (the one containing docker-compose.yml), run:
-
-```sh
-python3 ~/Downloads/ResolveAI-Operations/install.py
-docker compose up -d --build api web
-```
-
-Open http://localhost:8080 and hard-refresh with Cmd+Shift+R. Enter the reviewer token in the existing right-hand pane, then use Load dashboard at the top. Use only your local sandbox with test records. Keep access tokens private.
-
-## Try a file
-
-Choose operations-sample.csv in your project. Validate CSV is read-only. Import now creates real tickets in the local database and may trigger mock remedies. All five orders must already exist for the configured CUSTOMER_ID. If fixtures are missing in a disposable environment, run:
+Use a local sandbox with fake orders. From the ResolveAI root with your existing .env, run:
 
 ```sh
-docker compose run --rm verify python -m app.seed --fixtures
+docker compose up -d --build
+docker compose run --rm --build verify python -m app.customers --seed-synthetic
+docker compose run -T --rm --no-deps verify python -m app.customers --csv > phase5-complaints.csv
+wc -l phase5-complaints.csv
 ```
 
-The five sample orders exclude DEL-101. All share a buyer, so the existing repeat-claim checks can send every row to review. Select the batch or All commerce tickets. Filter the table by status, then click Inspect for the existing trace and approval flow. Cards cover the selected batch regardless of table filter. The refund total includes only posted mock refunds, excluding replacements. The latest 50 batches are listed. The dashboard refreshes every eight seconds. The existing Celery Beat sweep checks every 30 seconds for queued records older than 15 seconds, up to 200 at a time. A large batch can take many minutes. For a stalled queue check docker compose logs --tail=60 beat worker.
+Expect 1,001 lines including the header. The privileged verify container is used only for provisioning and testing. Never send tokens in a CSV. Do not delete volumes or reset .env. Migration 005 adds customer profiles and a database risk guard. Old orders stay under the primary account. Re-seeding preserves delivery dates, tokens and resolutions.
 
-## Contract
+## Review a batch
 
-UTF-8 comma-separated file up to 4 MB and 5,000 records. Header order is exact. Quote text with commas. Use nonempty fields. claim_id is a unique stable source identifier with 1–64 ASCII letters, numbers, hyphens or underscores. order_id must already belong to the configured customer. issue must be damaged, missing or wrong. action must be refund or replacement. method must be UPI or COD. The operator provides these fields. The server checks them against independent order evidence. This version does not infer a remedy from free text.
+1. Hard-refresh http://localhost:8080. Enter ADMIN_TOKEN in the reviewer panel and load the dashboard.
+2. Choose phase5-complaints.csv. Validate first. No tickets are written in preview.
+3. Confirm Import now to schedule mock actions. The existing Celery Beat scan dispatches up to 200 queued tickets per pass every 30 seconds after a 15-second grace period. Expect several minutes for 1,000 tickets.
+4. Filter by buyer. The lifetime line covers all that buyer's orders and shows the highest recorded risk across their profile and orders. Individual decisions use the greater of profile risk and the current order's risk. Cards cover the selected buyer and batch. State filters only affect the table.
+5. Select Inspect on a row to review evidence. Customer profiles have separate prior-action and claim histories. The first qualifying action may be automatic. A second request from that buyer within 30 days of a remedy requires review.
 
-The preview and final submission both validate the entire file. A single malformed or unknown order rejects the batch. Exact byte-for-byte retries are safe. Changed files reusing previous claim IDs are rejected, including changes to whitespace or line endings. For incremental uploads send only new complaints with new IDs. Never assign a new ID just to retry an old complaint. Existing single-ticket entries have no external claim ID. The one-remedy-per-order database constraint still applies.
+## CSV format
 
-No migration, additional dependency or Docker Compose change is needed. This adds operations reporting within the existing single-customer boundary. It does not provision new orders, support different customers in one CSV, handle Excel workbooks, upload media in bulk or detect emerging clusters.
+Use UTF-8, up to 4 MB and 5,000 rows. Column order matters.
 
-## Verification and rollback
+```csv
+claim_id,order_id,complaint,issue,action
+EX-001,IN-ORD-00005,सामान टूटा है,damaged,replacement
+```
 
-The standalone API test creates an order and may post a mock action under your configured buyer. Run only against an isolated test database with Beat stopped to avoid racing the direct worker invocation. Use docker compose run --build --rm verify python -m tests.operations. The backend and concurrent upload checks passed on PostgreSQL 17 in development. Browser and Docker execution on your Mac remain to be checked.
+The server derives owner and payment from the stored order. Legacy six-column files with method appended remain supported so contradictory payment claims still reach review. Issue (damaged, wrong, missing) and action (refund, replacement) are supplied labels. There is no trained classifier here. Invalid or out-of-scope orders reject the whole file. Retries use the exact file digest and original claim IDs. For incremental imports send only new claims. One remedy per order is enforced even across batches.
 
-The installer appends code to app/main.py, web/ui.js and web/style.css. Originals are stored in .operations-backup. Keep this backup local and exclude it from version control and Docker builds. The installer leaves .env, docker-compose.yml, volumes and the MinIO image unchanged. To undo the source changes before further edits:
+## Individual buyer test
+
+CUSTOMER_TOKEN still belongs to the primary account. The reviewer can access only that account and profiles linked to its desk. Synthetic profiles have no login until you issue one. On macOS this command rotates IN-0002's token and copies it directly to the clipboard:
 
 ```sh
-python3 ~/Downloads/ResolveAI-Operations/install.py --undo
-docker compose up -d --build api web
+docker compose run -T --rm --no-deps verify python -m app.customers --rotate-token IN-0002 | pbcopy
 ```
 
-Undo does not delete imported tickets, audit records or journal entries.
+Paste into the customer field. IN-0002 owns IN-ORD-00005 through IN-ORD-00008. A request for another buyer's order returns 404. Only a digest of the random token is persisted. Use a dedicated local database per installation. This is a single merchant, with one reviewer identity. The profiles use generated IDs, ten cities, simulated risks and four orders each. The 1,000 complaints use repeated Hindi, English and Hinglish templates. They are load fixtures, not independent language evaluation data.
+
+## Validation
+
+On a separate disposable database with no Beat worker or real data, run `docker compose run --rm --build verify python -m tests.customers`. This inserts fake customers, posts mock refunds, verifies cross-customer isolation and imports all 1,000 claims twice. Tests call the worker function directly on individual claims. They do not wait for all 1,000 tickets to resolve.

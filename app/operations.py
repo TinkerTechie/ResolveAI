@@ -16,7 +16,7 @@ def prepare(raw, Ticket):
         reader = csv.DictReader(
             io.StringIO(raw.decode("utf-8-sig"), newline=""), strict=True
         )
-        if reader.fieldnames != FIELDS:
+        if reader.fieldnames not in (FIELDS, FIELDS[:-1]):
             raise HTTPException(422, "Headers must be " + ",".join(FIELDS))
         rows = []
         seen = set()
@@ -27,7 +27,8 @@ def prepare(raw, Ticket):
                 not v or not v.strip() or "\x00" in v for v in row.values()
             ):
                 raise HTTPException(422, f"Record {n}: empty or extra fields")
-            claim, order, msg, issue, action, method = [row[k].strip() for k in FIELDS]
+            claim, order, msg, issue, action = [row[k].strip() for k in FIELDS[:-1]]
+            method = row.get("method", "").strip()
             if not re.fullmatch("[A-Za-z0-9_-]{1,64}", claim) or claim in seen:
                 raise HTTPException(422, f"Record {n}: invalid or repeated claim_id")
             seen.add(claim)
@@ -38,12 +39,14 @@ def prepare(raw, Ticket):
                     message=msg,
                     issue=issue,
                     action=action,
-                    method=method,
+                    method=method or "UPI",
                 ).model_dump()
             except ValidationError:
                 raise HTTPException(
                     422, f"Record {n}: check order, message, issue, action and method"
                 )
+            if not method:
+                payload.pop("method")
             fp = hashlib.sha256(
                 json.dumps(payload, sort_keys=True).encode()
             ).hexdigest()
@@ -67,7 +70,7 @@ def prepare(raw, Ticket):
 def register(api, Role, Key, Ticket, owner):
     @api.post("/api/operations/import")
     async def ingest(role: Role, key: Key, file: UploadFile, preview: bool = True):
-        if role != "admin":
+        if role[0] != "admin":
             raise HTTPException(403)
         trace.set([])
         start = time.monotonic()
@@ -88,10 +91,10 @@ def register(api, Role, Key, Ticket, owner):
             check = (
                 await run(
                     c,
-                    """SELECT r.key,o.id AS known,t.fingerprint AS existing,r.fp,t.payload->>'batch' AS prior
+                    """SELECT r.key,o.owner_id,o.method,o.id AS known,t.fingerprint AS existing,r.fp,t.payload->>'batch' AS prior
             FROM jsonb_to_recordset(cast(:rows as jsonb)) r(key text,order_id text,fp text)
-            LEFT JOIN orders o ON o.id=r.order_id AND o.owner_id=:owner
-            LEFT JOIN tickets t ON t.owner_id=:owner AND t.request_key=r.key""",
+            LEFT JOIN orders o ON o.id=r.order_id AND (o.owner_id=:owner OR o.owner_id IN (SELECT id FROM customers WHERE desk=:owner))
+            LEFT JOIN tickets t ON t.owner_id=o.owner_id AND t.request_key=r.key""",
                     rows=source,
                     owner=owner,
                 )
@@ -114,12 +117,18 @@ def register(api, Role, Key, Ticket, owner):
                     + ", ".join(conflict[:8]),
                 )
             new = sum(r.existing is None for r in check)
+            lookup = {r.key: r for r in check}
+            for row in rows:
+                trusted = lookup[row["key"]]
+                row["buyer"] = trusted.owner_id
+                row["payload"].setdefault("method", trusted.method)
+            source = json.dumps(rows)
             if not preview and new:
                 await run(
                     c,
                     """INSERT INTO tickets(id,owner_id,request_key,fingerprint,domain,order_id,payload)
-                SELECT r.id,:owner,r.key,r.fp,'commerce',r.order_id,r.payload
-                FROM jsonb_to_recordset(cast(:rows as jsonb)) r(id uuid,key text,fp text,order_id text,payload jsonb)
+                SELECT r.id,r.buyer,r.key,r.fp,'commerce',r.order_id,r.payload
+                FROM jsonb_to_recordset(cast(:rows as jsonb)) r(id uuid,buyer text,key text,fp text,order_id text,payload jsonb)
                 ON CONFLICT(owner_id,request_key) DO NOTHING""",
                     owner=owner,
                     rows=source,
@@ -128,7 +137,7 @@ def register(api, Role, Key, Ticket, owner):
                     c,
                     """INSERT INTO audit_logs(ticket_id,event,actor,sql_digests,retrieved_chunks,cache,latency_ms)
                 SELECT id,'bulk received','reviewer:ops',cast(:trace as jsonb),'[]','off',:ms FROM tickets
-                WHERE owner_id=:owner AND id=ANY(cast(:ids as uuid[]))""",
+                WHERE id=ANY(cast(:ids as uuid[]))""",
                     owner=owner,
                     ids=[uuid.UUID(r["id"]) for r in rows],
                     trace=json.dumps(trace.get()),
@@ -147,20 +156,39 @@ def register(api, Role, Key, Ticket, owner):
         role: Role,
         batch: str = Query("", pattern="^([a-f0-9]{64})?$"),
         state: str = Query("", pattern="^(queued|review|closed|rejected|blocked)?$"),
+        buyer: str = Query("", max_length=100),
         offset: int = Query(0, ge=0),
     ):
-        if role != "admin":
+        if role[0] != "admin":
             raise HTTPException(403)
         where = """ FROM tickets t LEFT JOIN ticket_actions a ON t.id=a.id
-        WHERE t.owner_id=:owner AND t.domain='commerce' AND (:batch='' OR t.payload->>'batch'=:batch)"""
-        args = dict(owner=owner, batch=batch)
+        WHERE (t.owner_id=:owner OR t.owner_id IN (SELECT id FROM customers WHERE desk=:owner)) AND (:buyer='' OR t.owner_id=:buyer) AND t.domain='commerce' AND (:batch='' OR t.payload->>'batch'=:batch)"""
+        args = dict(owner=owner, batch=batch, buyer=buyer)
         async with engine.begin() as c:
             await run(c, "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+            profiles = (
+                (
+                    await run(
+                        c,
+                        """SELECT o.owner_id AS id,coalesce(b.city,'Primary') city,
+                greatest(max(o.risk_score),coalesce(b.risk_score,0)) AS risk,
+                count(*) orders, count(a.id) remedies,
+                coalesce(sum(a.amount) FILTER (WHERE a.kind='refund'),0)::text refunds
+                FROM orders o LEFT JOIN customers b ON o.owner_id=b.id
+                LEFT JOIN ticket_actions a ON a.order_id=o.id
+                WHERE o.owner_id=:owner OR b.desk=:owner
+                GROUP BY o.owner_id,b.city,b.risk_score ORDER BY o.owner_id""",
+                        owner=owner,
+                    )
+                )
+                .mappings()
+                .all()
+            )
             counts = (
                 (
                     await run(
                         c,
-                        """SELECT count(*) total,count(*) FILTER(WHERE state='queued') queued,
+                        """SELECT count(DISTINCT t.owner_id) buyers,count(*) total,count(*) FILTER(WHERE state='queued') queued,
             count(*) FILTER(WHERE state='review') review,count(*) FILTER(WHERE state='closed') closed,
             count(*) FILTER(WHERE state='blocked') blocked,count(*) FILTER(WHERE state='rejected') rejected,
             count(*) FILTER(WHERE a.actor='auto') automatic,count(*) FILTER(WHERE a.kind='replacement') replacements,
@@ -189,7 +217,7 @@ def register(api, Role, Key, Ticket, owner):
                 (
                     await run(
                         c,
-                        """SELECT t.id,t.order_id,t.state,t.payload->>'issue' issue,t.payload->>'action' requested,
+                        """SELECT t.id,t.owner_id,t.order_id,t.state,t.payload->>'issue' issue,t.payload->>'action' requested,
             a.kind remedy,t.packet->'reasons' reasons,t.created_at"""
                         + where
                         + """
@@ -207,7 +235,7 @@ def register(api, Role, Key, Ticket, owner):
                     await run(
                         c,
                         """SELECT payload->>'batch' id,count(*) n,max(created_at) created FROM tickets
-            WHERE owner_id=:owner AND domain='commerce' AND payload->>'batch' IS NOT NULL GROUP BY 1 ORDER BY 3 DESC LIMIT 50""",
+            WHERE (owner_id=:owner OR owner_id IN (SELECT id FROM customers WHERE desk=:owner)) AND domain='commerce' AND payload->>'batch' IS NOT NULL GROUP BY 1 ORDER BY 3 DESC LIMIT 50""",
                         owner=owner,
                     )
                 )
@@ -215,6 +243,7 @@ def register(api, Role, Key, Ticket, owner):
                 .all()
             )
         return dict(
+            profiles=list(map(dict, profiles)),
             counts=dict(counts),
             issues=list(map(dict, issues)),
             tickets=list(map(dict, tickets)),
