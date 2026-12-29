@@ -71,7 +71,7 @@ def test_invalid_draft_does_not_stall(tmp_path):
     assert sum(w.status()["failures"].values()) == 1
 
 
-def test_repeat_review_only():
+def test_identical_repeat_collapses():
     item = {"aspect": "defective", "sentiment": "negative"}
 
     def reply(request):
@@ -88,4 +88,39 @@ def test_repeat_review_only():
         base_url="http://localhost", transport=httpx.MockTransport(reply)
     ) as client:
         result = predict(client, "defective")
-        assert result["repeated"] and not result["agreement"]
+        assert result["repeated"] and result["agreement"]
+
+
+def test_aspects_and_routes(tmp_path):
+    from lab.data import suggest
+
+    text = "value of money but my ears getting pain. Best for use as durable goods"
+    labels = {
+        "comfort": "negative",
+        "value_for_money": "positive",
+        "durability": "positive",
+    }
+    assert suggest(text) == labels
+    assert suggest("Paisa vasool but kaan me dard") == {
+        "comfort": "negative",
+        "value_for_money": "positive",
+    }
+    assert suggest("टिकाऊ नहीं") == {"durability": "negative"}
+    pool = {str(i): {"complaint": t} for i, t in enumerate(["hello", text, text, text])}
+    worker = Worker(tmp_path / "db", pool)
+    with connect(worker.path) as db:
+        for k in pool:
+            body = dict(
+                agreement=k == "3",
+                language="en",
+                aspects=labels if k != "1" else {"comfort": "positive"},
+            )
+            db.execute("INSERT INTO proposals VALUES (?,?)", (k, json.dumps(body)))
+        assert [worker.proposals(db)[k]["route"] for k in pool] == [
+            "coverage",
+            "conflicts",
+            "legacy",
+            "matched",
+        ]
+    status = worker.status()
+    assert status["coverage"] == status["legacy"] == status["uncertain"] == 1

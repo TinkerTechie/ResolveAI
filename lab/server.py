@@ -118,7 +118,9 @@ def compare_draft(text, draft):
         if any(ai[k] != rules[k] for k in ai.keys() & rules.keys()):
             reasons.append("Different sentiment")
     if draft.get("repeated"):
-        reasons.append("Repeated label")
+        reasons.append("Duplicate removed")
+    if draft.get("route") == "legacy":
+        reasons.append("Earlier draft now matches · check manually")
     if draft["language"] == "unclear":
         reasons.append("Language unclear")
     overlap = (
@@ -271,20 +273,29 @@ def create(root=ROOT):
         return {"ok": True}
 
     @api.get("/api/audit")
-    def audit(sample: bool = False):
+    def audit(sample: bool = False, coverage: bool = False):
         with connect(path) as db:
             proposals = worker.proposals(db)
             labels = latest(db)
             if not sample:
                 for k, why in worker.failures(db).items():
                     proposals[k] = dict(
-                        agreement=False, aspects={}, language="", failure=why
+                        agreement=False,
+                        aspects={},
+                        language="",
+                        failure=why,
+                        route="conflicts",
                     )
         ids = sorted(
             (
                 k
                 for k in proposals
-                if k not in labels and (sample or not proposals[k]["agreement"])
+                if k not in labels
+                and (
+                    sample
+                    or proposals[k]["route"]
+                    in ({"coverage", "legacy"} if coverage else {"conflicts"})
+                )
             ),
             key=lambda k: digest("audit1:" + k),
         )
@@ -310,7 +321,7 @@ def create(root=ROOT):
         records = [
             pool[k] | v | dict(source="provisional")
             for k, v in sorted(proposals.items())
-            if k not in labels and v["agreement"]
+            if k not in labels and v["route"] == "matched"
         ]
         if not records:
             raise HTTPException(400, "No unreviewed matching proposals")

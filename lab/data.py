@@ -19,6 +19,9 @@ RULES = {
     "return_issue": r"return\w*|replacement|exchange|रिटर्न",
     "payment_issue": r"payment|deducted|charged twice|upi|debited",
     "misleading_description": r"advertised|misleading|false claim|not as (shown|described|displayed)|fake",
+    "comfort": r"uncomfortable|comfortable|comfort|ear(?:s)? (?:getting |are )?(?:pain|hurt|ache)|pain in (?:my |the )?ears?|kaan (?:mein |me )?dard|कान में दर्द|आरामदायक",
+    "value_for_money": r"value (?:of|for) money|worth (?:the |every )?(?:money|price|penny)|overpriced|paisa vasool|पैसा वसूल",
+    "durability": r"durable|durability|long[- ]lasting|flimsy|lasted only|टिकाऊ",
     "other": None,
     "insufficient_information": None,
 }
@@ -38,7 +41,9 @@ def suggest(text):
             )
         )
         for label, rule in RULES.items():
-            if not rule or not re.search(r"\b(?:" + rule + r")\b", clause):
+            if not rule or not (
+                hit := re.search(r"(?<!\w)(?:" + rule + r")(?!\w)", clause)
+            ):
                 continue
             polarity = (
                 "mixed"
@@ -59,6 +64,20 @@ def suggest(text):
                 )
                 else "neutral"
             )
+            if label in {"comfort", "value_for_money", "durability"}:
+                phrase = hit.group()
+                if re.search(
+                    r"(?<!\w)(?:not|never|no|nahi|नहीं)\s+(?:very\s+)?$",
+                    clause[: hit.start()],
+                ) or re.search(r"^\s+(?:nahi|नहीं)(?!\w)", clause[hit.end() :]):
+                    polarity = "negative"
+                elif re.search(
+                    r"uncomfortable|pain|hurt|ache|dard|दर्द|overpriced|flimsy|lasted only",
+                    phrase,
+                ):
+                    polarity = "negative"
+                elif phrase not in {"comfort", "durability"}:
+                    polarity = "positive"
             out[label] = polarity if out.get(label, polarity) == polarity else "mixed"
     return out
 

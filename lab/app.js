@@ -23,7 +23,7 @@ let reviewed=0
 function comparison(r){
  const panel=$('comparison'), summary=$('breakdown')
  panel.hidden=!r?.comparison
- summary.hidden=queue!=='conflicts'
+ summary.hidden=!['conflicts','coverage'].includes(queue)
  panel.replaceChildren()
  summary.textContent=''
  if(summary.hidden)return
@@ -149,21 +149,23 @@ async function start(){
  async function refresh(){
   const p=await api('progress')
   const errors=Object.entries(p.failures||{}).map(([why,n])=>n+' '+why).join(', ')
-  $('runState').textContent=p.message+(errors?' · Disagreements: '+errors:'')
-  $('stats').textContent=p.done+' AI drafts · '+p.pending+' remaining · '+p.uncertain+' flagged · '+(p.checked?p.matched+' of '+p.checked+' human labels match AI aspects and sentiments':'No drafts checked by a person yet')
+  $('runState').textContent=p.message+(errors?' · Invalid drafts: '+errors:'')
+  $('readiness').textContent='Human labels for baseline · '+p.training+' training (minimum 20) · '+p.blind+' blind (minimum 10) · At least two categories required'
+  $('stats').textContent=p.done+' AI drafts · '+p.pending+' remaining · '+p.uncertain+' disagreements · '+p.coverage+' rule gaps · '+p.legacy+' older matches · '+(p.checked?p.matched+' of '+p.checked+' human labels match AI aspects and sentiments':'No drafts checked by a person yet')
   $('run').disabled=p.running||!p.pending
   $('pause').disabled=!p.running
  }
- async function batch(sample){
+ async function batch(sample,coverage=false){
   if(!leave())return
-  rows=await api('audit?sample='+sample)
+  rows=await api('audit?sample='+sample+'&coverage='+coverage)
   reviewed=0
-  queue=sample?'audit':'conflicts';blind=false;pos=0
+  queue=sample?'audit':coverage?'coverage':'conflicts';blind=false;pos=0
   $('rank').hidden=true
   for(const id of ['train','blind'])$(id).setAttribute('aria-pressed','false')
   draw()
  }
  $('conflicts').onclick=guard(()=>batch(false))
+ $('coverage').onclick=guard(()=>batch(false,true))
  $('audit').onclick=guard(()=>batch(true))
  $('run').onclick=guard(async()=>{await api('run?size='+$('size').value,{});await refresh()})
  $('pause').onclick=guard(async()=>{await api('pause',{});statusText('Pausing after the current request.')})
