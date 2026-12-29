@@ -76,3 +76,24 @@ def test_workflow(tmp_path, monkeypatch):
             == 200
         )
         assert version != c.post("/api/version").json()["version"]
+
+
+def test_hindi_retry(monkeypatch):
+    import pytest
+    from fastapi import HTTPException
+    from lab import server
+
+    answers = iter(
+        [
+            "हिंदी The sound is good",
+            "The sound is good",
+            "The sound is good",
+            "आवाज़ अच्छी है",
+        ]
+    )
+    monkeypatch.setattr(server, "_request_translation", lambda *a, **kw: next(answers))
+    server.render_review.cache_clear()
+    with pytest.raises(HTTPException, match="too little Hindi"):
+        server.render_review("The sound is good", "hi")
+    assert server.render_review("The sound is good", "hi") == "आवाज़ अच्छी है"
+    server.render_review.cache_clear()

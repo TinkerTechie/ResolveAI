@@ -23,6 +23,7 @@ let reading=0
 async function translate(){
  const token=++reading,r=rows[pos],target=$('readIn').value
  $('reader').hidden=blind||!r
+ $('retryTranslation').hidden=true
  $('translation').textContent=''
  if(!r)return
  $('quote').textContent=r.complaint
@@ -35,11 +36,12 @@ async function translate(){
   $('translation').textContent='AI translation · '+names[target]+' · Select Original to compare.'
  }catch(e){
   if(token!==reading)return
-  $('readIn').value=''
-  $('translation').textContent='Showing original. '+e.message
+  $('retryTranslation').hidden=false
+  $('translation').textContent=names[target]+' unavailable. Showing original. '+e.message
  }
 }
 $('readIn').onchange=translate
+$('retryTranslation').onclick=translate
 function draw(){
  dirty=false
  const r=rows[pos],total=queue?rows.length:blind?150:300,done=total-rows.filter(x=>!x.saved).length

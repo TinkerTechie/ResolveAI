@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ResolveAI · Review lab</title><link rel="stylesheet" href="/style.css"><script defer src="/app.js?v=3"></script></head>
+<title>ResolveAI · Review lab</title><link rel="stylesheet" href="/style.css"><script defer src="/app.js?v=4"></script></head>
 <body>
 <header><div><b>ResolveAI</b> / Review lab</div><button id="freeze">Save dataset version</button></header>
 <main>
@@ -13,7 +13,7 @@
 <div class="meter"><strong id="count"></strong><progress id="progress"></progress></div>
 <div class="grid">
 <section><small id="number"></small><h1>Customer review</h1><label id="reader">Read review in<select id="readIn"><option value="">Original</option><option value="hi">Hindi</option><option value="en">English</option><option value="hinglish">Hinglish</option></select></label>
-<p id="translation" role="status"></p><blockquote id="quote"></blockquote>
+<p id="translation" role="status"></p><button type="button" id="retryTranslation" hidden>Retry translation</button><blockquote id="quote"></blockquote>
 <div class="row"><button id="prev">← Previous</button><button id="skip">Skip →</button></div>
 <aside id="hints"><small id="hintTitle">RULE SUGGESTIONS</small><p id="suggestions"></p><button id="apply">Apply suggestions</button></aside>
 <p id="guide">Select each issue the customer mentions. Use damaged for physical harm and defective for a fault. A missing feature is not a missing delivery.</p>
