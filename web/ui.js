@@ -1,6 +1,11 @@
 const $=id=>document.getElementById(id),val=id=>$(id).value.trim()
 function add(root,tag,value){const n=document.createElement(tag);n.textContent=value;root.append(n);return n}
 function failure(e){$('error').textContent=e.message}
+async function readJSON(response){
+ const unavailable='Service unavailable (HTTP '+response.status+'). Please retry shortly.'
+ if(!response.headers.get('content-type')?.includes('application/json'))throw Error(unavailable)
+ try{return await response.json()}catch{throw Error(unavailable)}
+}
 async function request(path,admin=true,body,key){
  const token=session?.token
  if(!token)throw Error('Sign in first.')
@@ -9,8 +14,8 @@ async function request(path,admin=true,body,key){
  if(typeof body==='string')headers['Content-Type']='application/json'
  const res=await fetch('/api/'+path,{method:body?'POST':'GET',headers,body,cache:'no-store'})
  if(res.status===401)location.reload()
- if(!res.ok)throw Error(res.status+' · '+(await res.json().catch(()=>({}))).detail)
- return path.endsWith('attachment')?res.blob():res.json()
+ if(!res.ok)throw Error(res.status+' · '+(await readJSON(res)).detail)
+ return path.endsWith('attachment')?res.blob():readJSON(res)
 }
 $('domain').onchange=()=>{
  const d=val('domain'),commerce=d==='commerce'
@@ -545,7 +550,7 @@ async function post(path,body={}){
  const headers={'Content-Type':'application/json','X-Resolve':'1'}
  if(session)headers.Authorization='Bearer '+session.token
  const r=await fetch('/api/auth/'+path,{method:'POST',headers,body:JSON.stringify(body)})
- const data=await r.json().catch(()=>({}))
+ const data=await readJSON(r)
  if(!r.ok)throw Error(r.status===429?'Too many attempts. Try again shortly.':r.status===422?'Check your name, email and password length.':data.detail||'Please try again.')
  return data
 }
@@ -583,7 +588,9 @@ async function boot(){
  const hash=location.hash.slice(1)
  if(hash)history.replaceState(null,'','/')
  try{
- options=await (await fetch('/api/auth/options')).json()
+ const response=await fetch('/api/auth/options')
+ options=await readJSON(response)
+ if(!response.ok)throw Error('Sign-in service unavailable. Please retry shortly.')
  $('google').hidden=staffPage||!options.google
  $('forgot').hidden=staffPage||!options.mail
  if(!staffPage&&hash.startsWith('reset=')){

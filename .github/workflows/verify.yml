@@ -14,6 +14,7 @@ jobs:
       - run: node --check web/ui.js
       - run: python3 env_init.py && docker compose config -q
       - run: docker compose up --build -d
+      - run: curl --retry 10 --retry-all-errors --retry-delay 3 -fsS http://localhost:8080/api/auth/options | python3 -c "import json,sys; assert 'google' in json.load(sys.stdin)"
       - run: docker compose run --rm verify python -m tests.integration
       - run: docker compose run --rm verify python -m tests.rollback
       - run: docker compose run --rm verify python -m evals.run
