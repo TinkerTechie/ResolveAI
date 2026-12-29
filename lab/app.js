@@ -13,6 +13,12 @@ function guard(fn){return async()=>{
  try{await fn()}catch(e){statusText(e.message)}finally{busy=false}
 }}
 function leave(){return !dirty||confirm('Discard unsaved changes?')}
+const names={en:'English',hi:'Hindi',hinglish:'Hinglish',other:'Other',unclear:'Unclear'}
+function selectedLanguage(){return $('languages').querySelector('input:checked')?.value||''}
+function chooseLanguage(code){
+ for(const input of $('languages').querySelectorAll('input'))input.checked=input.value===code
+ $('chosen').textContent=code?'Selected · '+names[code]:'Choose a language for this review. The original text stays unchanged.'
+}
 function draw(){
  dirty=false
  const r=rows[pos],total=queue?rows.length:blind?150:300,done=total-rows.filter(x=>!x.saved).length
@@ -25,7 +31,7 @@ function draw(){
  $('hints').hidden=blind||queue==='audit'||!r
  $('hintTitle').textContent=queue?'OLLAMA SUGGESTIONS':'RULE SUGGESTIONS'
  if(!r)return
- $('language').value=r.saved?.language||''
+ chooseLanguage(r.saved?.language||'')
  $('labels').replaceChildren()
  for(const label of cfg.labels){
   const line=document.createElement('label'),sel=document.createElement('select')
@@ -50,7 +56,7 @@ async function load(mode){
  pos=Math.max(0,rows.findIndex(r=>!r.saved));draw()
 }
 async function submit(exclude){
- const r=rows[pos],language=$('language').value
+ const r=rows[pos],language=selectedLanguage()
  const aspects={}
  if(!language&&!exclude)throw Error('Choose the review language.')
  if(exclude&&!confirm('Exclude this review from training and evaluation?'))return
@@ -62,17 +68,20 @@ async function submit(exclude){
  const saved=await api('save',{id:r.id,revision:r.saved?.revision||0,language:language||'unclear',aspects,exclude})
  if(blind||queue){rows.splice(pos,1);if(pos>=rows.length)pos=0}
  else{r.saved=saved;for(let i=1;i<=rows.length;i++){const j=(pos+i)%rows.length;if(!rows[j].saved){pos=j;break}}}
- draw();statusText(exclude?'Review excluded.':'Saved locally.')
+ draw();statusText(exclude?'Review excluded.':'Saved '+r.id.slice(0,8)+' · '+names[saved.language])
 }
 async function start(){
  cfg=await (await fetch('/config')).json()
- const names={en:'English',hi:'Hindi',hinglish:'Hinglish',other:'Other',unclear:'Unclear'}
- for(const l of cfg.languages)$('language').add(new Option(names[l],l))
- $('language').onchange=()=>dirty=true
+ for(const code of cfg.languages){
+  const label=document.createElement('label'),input=document.createElement('input')
+  input.type='radio';input.name='reviewLanguage';input.value=code
+  input.onchange=()=>{chooseLanguage(code);dirty=true}
+  label.append(input,names[code]);$('languages').append(label)
+ }
  $('train').onclick=guard(()=>load(false));$('blind').onclick=guard(()=>load(true))
  $('skip').onclick=guard(()=>{if(leave()){pos=(pos+1)%rows.length;draw()}})
  $('prev').onclick=guard(()=>{if(leave()){pos=(pos+rows.length-1)%rows.length;draw()}})
- $('apply').onclick=guard(()=>{if(rows[pos].language)$('language').value=rows[pos].language;for(const [l,s] of Object.entries(rows[pos].suggestions))$('a_'+l).value=s;dirty=true})
+ $('apply').onclick=guard(()=>{if(rows[pos].language&&!selectedLanguage())chooseLanguage(rows[pos].language);for(const [l,s] of Object.entries(rows[pos].suggestions))$('a_'+l).value=s;dirty=true})
  $('save').onclick=guard(()=>submit(false));$('exclude').onclick=guard(()=>submit(true))
  $('rank').onclick=guard(async()=>{
   if(!leave())return
