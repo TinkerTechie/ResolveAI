@@ -36,7 +36,7 @@ function draw(){
   sel.onchange=()=>dirty=true
   line.append(sel);$('labels').append(line)
  }
- $('suggestions').textContent=Object.entries(r.suggestions).map(([l,s])=>pretty(l)+' · '+s).join('\n')||'No matching rule. Label manually.'
+ $('suggestions').textContent=r.failure?'Manual review required · '+r.failure:Object.entries(r.suggestions).map(([l,s])=>pretty(l)+' · '+s).join('\n')||'No matching rule. Label manually.'
  $('apply').disabled=!Object.keys(r.suggestions).length
  $('guide').textContent=blind?'Blind labels are final. No model hints are shown.':'Use damaged for physical damage, defective for a fault. Select all issues. A missing feature is not a missing delivery.'
 }
@@ -89,7 +89,8 @@ async function start(){
  })
  async function refresh(){
   const p=await api('progress')
-  $('runState').textContent=p.message
+  const errors=Object.entries(p.failures||{}).map(([why,n])=>n+' '+why).join(', ')
+  $('runState').textContent=p.message+(errors?' · Disagreements: '+errors:'')
   $('stats').textContent=p.done+' AI drafts · '+p.pending+' remaining · '+p.uncertain+' flagged · '+p.matched+' of '+p.checked+' reviewed drafts match exactly'
   $('run').disabled=p.running||!p.pending
   $('pause').disabled=!p.running

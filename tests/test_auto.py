@@ -51,3 +51,41 @@ def test_worker(tmp_path):
             worker.run(n)
         assert sorted(call.args[1] for call in model.call_args_list) == ["one", "two"]
     assert worker.status()["done"] == 2 and worker.status()["pending"] == 0
+
+
+def test_invalid_draft_does_not_stall(tmp_path):
+    pool = {str(i) * 64: {"complaint": "test"} for i in (1, 2)}
+    w = Worker(tmp_path / "db", pool)
+    with (
+        patch.object(w.stop, "wait", return_value=False),
+        patch(
+            "lab.auto.predict", side_effect=[ValueError()] * 3 + [{"agreement": False}]
+        ) as model,
+    ):
+        for _ in range(2):
+            w.lock.acquire()
+            w.run(25)
+        assert model.call_count == 4
+        assert [c.args[-1] for c in model.call_args_list] == [0, 1, 2, 0]
+    assert w.status()["done"] == 1 and w.status()["pending"] == 0
+    assert sum(w.status()["failures"].values()) == 1
+
+
+def test_repeat_review_only():
+    item = {"aspect": "defective", "sentiment": "negative"}
+
+    def reply(request):
+        return httpx.Response(
+            200,
+            json={
+                "message": {
+                    "content": json.dumps({"language": "en", "labels": [item, item]})
+                }
+            },
+        )
+
+    with httpx.Client(
+        base_url="http://localhost", transport=httpx.MockTransport(reply)
+    ) as client:
+        result = predict(client, "defective")
+        assert result["repeated"] and not result["agreement"]

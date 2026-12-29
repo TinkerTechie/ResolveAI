@@ -159,6 +159,11 @@ def create(root=ROOT):
         with connect(path) as db:
             proposals = worker.proposals(db)
             labels = latest(db)
+            if not sample:
+                for k, why in worker.failures(db).items():
+                    proposals[k] = dict(
+                        agreement=False, aspects={}, language="", failure=why
+                    )
         ids = sorted(
             (
                 k
@@ -171,6 +176,7 @@ def create(root=ROOT):
             pool[k]
             | dict(
                 saved=None,
+                failure=proposals[k].get("failure"),
                 suggestions={} if sample else proposals[k]["aspects"],
                 language=None if sample else proposals[k]["language"],
             )
