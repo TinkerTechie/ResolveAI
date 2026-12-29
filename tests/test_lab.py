@@ -97,3 +97,17 @@ def test_hindi_retry(monkeypatch):
         server.render_review("The sound is good", "hi")
     assert server.render_review("The sound is good", "hi") == "आवाज़ अच्छी है"
     server.render_review.cache_clear()
+
+
+def test_draft_comparison(monkeypatch):
+    from lab import server
+
+    draft = dict(language="en", aspects={"damaged": "negative", "missing": "negative"})
+    monkeypatch.setattr(server, "suggest", lambda t: {})
+    assert server.compare_draft("", draft)["overlap"] is None
+    monkeypatch.setattr(
+        server, "suggest", lambda t: {"damaged": "negative", "missing": "positive"}
+    )
+    result = server.compare_draft("", draft)
+    assert result["overlap"] == 1 / 3
+    assert result["reasons"] == ["Different sentiment"]

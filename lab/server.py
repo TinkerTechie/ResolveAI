@@ -102,6 +102,37 @@ from .data import (
 assets = Path(__file__).parent
 
 
+def compare_draft(text, draft):
+    rules = suggest(text)
+    ai = draft["aspects"]
+    reasons = []
+    if draft.get("failure"):
+        return dict(rules=rules, reasons=[draft["failure"]], overlap=None)
+    if not rules:
+        reasons.append("No matching rule")
+    else:
+        if ai.keys() - rules.keys():
+            reasons.append("Extra AI aspect")
+        if rules.keys() - ai.keys():
+            reasons.append("Rule aspect omitted")
+        if any(ai[k] != rules[k] for k in ai.keys() & rules.keys()):
+            reasons.append("Different sentiment")
+    if draft.get("repeated"):
+        reasons.append("Repeated label")
+    if draft["language"] == "unclear":
+        reasons.append("Language unclear")
+    overlap = (
+        len(ai.items() & rules.items()) / len(ai.items() | rules.items())
+        if rules
+        else None
+    )
+    return dict(
+        rules=rules,
+        reasons=reasons or ["Previously flagged, now matches"],
+        overlap=overlap,
+    )
+
+
 def create(root=ROOT):
     base = dataset(root)
     pool = eligible(root, base)
@@ -264,6 +295,9 @@ def create(root=ROOT):
                 failure=proposals[k].get("failure"),
                 suggestions={} if sample else proposals[k]["aspects"],
                 language=None if sample else proposals[k]["language"],
+                comparison=None
+                if sample
+                else compare_draft(pool[k]["complaint"], proposals[k]),
             )
             for k in ids[:100]
         ]

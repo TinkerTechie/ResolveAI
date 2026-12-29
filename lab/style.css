@@ -11,3 +11,4 @@ output{overflow-wrap:anywhere;font:14px monospace}#status{font-weight:700;color:
 @media(max-width:760px){.grid{grid-template-columns:1fr}main{padding:12px}#rank{margin:0}label{font-size:13px}button{padding:9px}}
 #automation{padding:20px;margin-bottom:22px}#automation button,#automation select{font-size:13px;padding:9px}#run{background:#553bd5;color:white}#runState{color:#52359d;font-size:13px}
 #reader{margin-top:16px}#translation,#chosen{font-size:13px;color:#534497}#reader select,#language{padding:9px;width:145px}
+#comparison table{width:100%;text-align:left;font-size:14px;overflow-wrap:anywhere}#comparison td,#comparison th{padding:5px;border-bottom:1px solid #ccc5ed}

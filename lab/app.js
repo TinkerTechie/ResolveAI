@@ -19,6 +19,35 @@ function chooseLanguage(code){
  $('language').value=code
  $('chosen').textContent='Label the original review, even when reading a translation.'
 }
+let reviewed=0
+function comparison(r){
+ const panel=$('comparison'), summary=$('breakdown')
+ panel.hidden=!r?.comparison
+ summary.hidden=queue!=='conflicts'
+ panel.replaceChildren()
+ summary.textContent=''
+ if(summary.hidden)return
+ const counts=new Map()
+ for(const row of rows)for(const reason of row.comparison.reasons)counts.set(reason,(counts.get(reason)||0)+1)
+ summary.textContent='Remaining in this queue · '+rows.length+' (reasons can overlap)\n'+[...counts].sort((a,b)=>b[1]-a[1]).map(([k,n])=>k+' · '+n).join('  /  ')
+ if(!r)return
+ const {rules,reasons,overlap}=r.comparison
+ const title=document.createElement('strong'),detail=document.createElement('p'),table=document.createElement('table')
+ title.textContent=reasons.join(' · ')
+ detail.textContent=(r.language?'Gemma language · '+names[r.language]+'\n':'')+'Aspect + sentiment Jaccard · '+(overlap===null?'unavailable':Math.round(100*overlap)+'%')+' (rule agreement only)'
+ function line(values,header=false){
+  const tr=table.insertRow()
+  for(const value of values){
+   const cell=document.createElement(header?'th':'td')
+   cell.textContent=value
+   tr.append(cell)
+  }
+ }
+ line(['Aspect','Gemma','Rules'],true)
+ for(const key of new Set([...Object.keys(r.suggestions),...Object.keys(rules)]))
+  line([pretty(key),r.suggestions[key]||'—',rules[key]||'—'])
+ panel.append(title,detail,table)
+}
 let reading=0
 async function translate(){
  const token=++reading,r=rows[pos],target=$('readIn').value
@@ -44,7 +73,7 @@ $('readIn').onchange=translate
 $('retryTranslation').onclick=translate
 function draw(){
  dirty=false
- const r=rows[pos],total=queue?rows.length:blind?150:300,done=total-rows.filter(x=>!x.saved).length
+ const r=rows[pos],total=queue?rows.length+reviewed:blind?150:300,done=total-rows.filter(x=>!x.saved).length
  $('count').textContent=done+' / '+total+' reviewed'
  $('progress').max=total;$('progress').value=done
  $('editor').hidden=!r
@@ -53,6 +82,7 @@ function draw(){
  $('number').textContent=r?(queue?queue.toUpperCase()+' · ':blind?'BLIND · ':'TRAIN · ')+r.id.slice(0,8)+(r.saved?(r.saved.exclude?' · EXCLUDED':' · SAVED'):''):''
  $('hints').hidden=blind||queue==='audit'||!r
  $('hintTitle').textContent=queue?'OLLAMA SUGGESTIONS':'RULE SUGGESTIONS'
+ comparison(r)
  translate()
  if(!r)return
  chooseLanguage(r.saved?.language||'')
@@ -90,7 +120,7 @@ async function submit(exclude){
   if((aspects.other||aspects.insufficient_information)&&Object.keys(aspects).length>1)throw Error('Use a fallback category alone.')
  }
  const saved=await api('save',{id:r.id,revision:r.saved?.revision||0,language:language||'unclear',aspects,exclude})
- if(blind||queue){rows.splice(pos,1);if(pos>=rows.length)pos=0}
+ if(blind||queue){if(queue)reviewed++;rows.splice(pos,1);if(pos>=rows.length)pos=0}
  else{r.saved=saved;for(let i=1;i<=rows.length;i++){const j=(pos+i)%rows.length;if(!rows[j].saved){pos=j;break}}}
  draw();statusText(exclude?'Review excluded.':'Saved '+r.id.slice(0,8)+' · '+names[saved.language])
 }
@@ -120,13 +150,14 @@ async function start(){
   const p=await api('progress')
   const errors=Object.entries(p.failures||{}).map(([why,n])=>n+' '+why).join(', ')
   $('runState').textContent=p.message+(errors?' · Disagreements: '+errors:'')
-  $('stats').textContent=p.done+' AI drafts · '+p.pending+' remaining · '+p.uncertain+' flagged · '+p.matched+' of '+p.checked+' reviewed drafts match exactly'
+  $('stats').textContent=p.done+' AI drafts · '+p.pending+' remaining · '+p.uncertain+' flagged · '+(p.checked?p.matched+' of '+p.checked+' human labels match AI aspects and sentiments':'No drafts checked by a person yet')
   $('run').disabled=p.running||!p.pending
   $('pause').disabled=!p.running
  }
  async function batch(sample){
   if(!leave())return
   rows=await api('audit?sample='+sample)
+  reviewed=0
   queue=sample?'audit':'conflicts';blind=false;pos=0
   $('rank').hidden=true
   for(const id of ['train','blind'])$(id).setAttribute('aria-pressed','false')
