@@ -9,3 +9,4 @@ small{letter-spacing:1px;color:#5038b6;font-weight:700}aside{margin:24px 0;paddi
 p{color:#555273;white-space:pre-line;font-size:14px}label{padding:3px 0;border-top:1px solid #aaa5c830}label select{padding:5px;width:128px}label:has(select option:checked:not([value=""])){font-weight:700;color:#4f36b9}.foot{margin-top:16px}
 output{overflow-wrap:anywhere;font:14px monospace}#status{font-weight:700;color:#3b2983}#status:not(:empty){position:sticky;bottom:12px;padding:12px;background:white;border-radius:12px}
 @media(max-width:760px){.grid{grid-template-columns:1fr}main{padding:12px}#rank{margin:0}label{font-size:13px}button{padding:9px}}
+#automation{padding:20px;margin-bottom:22px}#automation button,#automation select{font-size:13px;padding:9px}#run{background:#553bd5;color:white}#runState{color:#52359d;font-size:13px}

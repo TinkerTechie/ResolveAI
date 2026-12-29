@@ -4,12 +4,17 @@
 <body>
 <header><div><b>ResolveAI</b> / Review lab</div><button id="freeze">Save dataset version</button></header>
 <main>
+<section id="automation"><div class="row"><strong>Local auto-labelling · Gemma 3 1B</strong><span id="runState"></span></div>
+<p id="stats" role="status">Loading checkpoints…</p>
+<nav><select id="size" aria-label="Batch size"><option value="25">25 reviews</option><option value="100">100 reviews</option><option value="500">500 reviews</option><option value="15000">All remaining</option></select>
+<button id="run">Start / resume</button><button id="pause">Pause</button>
+<button id="conflicts">Disagreements</button><button id="audit">Random audit</button><button id="export">Export provisional</button></nav></section>
 <nav><button id="train" aria-pressed="true">Training</button><button id="blind">Blind evaluation</button><button id="rank">Prioritize uncertain reviews</button></nav>
 <div class="meter"><strong id="count"></strong><progress id="progress"></progress></div>
 <div class="grid">
 <section><small id="number"></small><h1>Customer review</h1><blockquote id="quote"></blockquote>
 <div class="row"><button id="prev">← Previous</button><button id="skip">Skip →</button></div>
-<aside id="hints"><small>RULE SUGGESTIONS</small><p id="suggestions"></p><button id="apply">Apply suggestions</button></aside>
+<aside id="hints"><small id="hintTitle">RULE SUGGESTIONS</small><p id="suggestions"></p><button id="apply">Apply suggestions</button></aside>
 <p id="guide">Select each issue the customer mentions. Use damaged for physical harm and defective for a fault. A missing feature is not a missing delivery.</p>
 </section>
 <section id="editor"><div class="row"><h2>Aspects</h2><select id="language" aria-label="Review language"><option value="">Language…</option></select></div>

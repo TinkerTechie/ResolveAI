@@ -1,5 +1,5 @@
 const $=id=>document.getElementById(id)
-let cfg,rows=[],pos=0,blind=false,busy=false,dirty=false
+let queue='',cfg,rows=[],pos=0,blind=false,busy=false,dirty=false
 const pretty=s=>s.replaceAll('_',' ').replace(/^./,x=>x.toUpperCase())
 const statusText=t=>$('status').textContent=t
 async function api(path,body){
@@ -15,14 +15,15 @@ function guard(fn){return async()=>{
 function leave(){return !dirty||confirm('Discard unsaved changes?')}
 function draw(){
  dirty=false
- const r=rows[pos],total=blind?150:300,done=total-rows.filter(x=>!x.saved).length
+ const r=rows[pos],total=queue?rows.length:blind?150:300,done=total-rows.filter(x=>!x.saved).length
  $('count').textContent=done+' / '+total+' reviewed'
  $('progress').max=total;$('progress').value=done
  $('editor').hidden=!r
  $('prev').disabled=$('skip').disabled=!r
- $('quote').textContent=r?r.complaint:'All blind reviews are complete.'
- $('number').textContent=r?(blind?'BLIND · ':'TRAIN · ')+r.id.slice(0,8)+(r.saved?(r.saved.exclude?' · EXCLUDED':' · SAVED'):''):''
- $('hints').hidden=blind||!r
+ $('quote').textContent=r?r.complaint:(queue?'No reviews in this queue.':'All blind reviews are complete.')
+ $('number').textContent=r?(queue?queue.toUpperCase()+' · ':blind?'BLIND · ':'TRAIN · ')+r.id.slice(0,8)+(r.saved?(r.saved.exclude?' · EXCLUDED':' · SAVED'):''):''
+ $('hints').hidden=blind||queue==='audit'||!r
+ $('hintTitle').textContent=queue?'OLLAMA SUGGESTIONS':'RULE SUGGESTIONS'
  if(!r)return
  $('language').value=r.saved?.language||''
  $('labels').replaceChildren()
@@ -42,7 +43,7 @@ function draw(){
 async function load(mode){
  if(!leave())return
  const list=await api('reviews?blind='+mode)
- rows=list;blind=mode
+ queue='';rows=list;blind=mode
  $('train').setAttribute('aria-pressed',String(!blind))
  $('blind').setAttribute('aria-pressed',String(blind))
  $('rank').hidden=blind
@@ -59,7 +60,7 @@ async function submit(exclude){
   if((aspects.other||aspects.insufficient_information)&&Object.keys(aspects).length>1)throw Error('Use a fallback category alone.')
  }
  const saved=await api('save',{id:r.id,revision:r.saved?.revision||0,language:language||'unclear',aspects,exclude})
- if(blind){rows.splice(pos,1);if(pos>=rows.length)pos=0}
+ if(blind||queue){rows.splice(pos,1);if(pos>=rows.length)pos=0}
  else{r.saved=saved;for(let i=1;i<=rows.length;i++){const j=(pos+i)%rows.length;if(!rows[j].saved){pos=j;break}}}
  draw();statusText(exclude?'Review excluded.':'Saved locally.')
 }
@@ -71,7 +72,7 @@ async function start(){
  $('train').onclick=guard(()=>load(false));$('blind').onclick=guard(()=>load(true))
  $('skip').onclick=guard(()=>{if(leave()){pos=(pos+1)%rows.length;draw()}})
  $('prev').onclick=guard(()=>{if(leave()){pos=(pos+rows.length-1)%rows.length;draw()}})
- $('apply').onclick=guard(()=>{for(const [l,s] of Object.entries(rows[pos].suggestions))$('a_'+l).value=s;dirty=true})
+ $('apply').onclick=guard(()=>{if(rows[pos].language)$('language').value=rows[pos].language;for(const [l,s] of Object.entries(rows[pos].suggestions))$('a_'+l).value=s;dirty=true})
  $('save').onclick=guard(()=>submit(false));$('exclude').onclick=guard(()=>submit(true))
  $('rank').onclick=guard(async()=>{
   if(!leave())return
@@ -83,9 +84,31 @@ async function start(){
  $('freeze').onclick=guard(async()=>{
   if(dirty)throw Error('Save or discard your current edits first.')
   const {version}=await api('version',{})
-  $('version').textContent='uv run --frozen python -m lab.models '+version
+  $('version').textContent='uv run --frozen --no-dev python -m lab.models '+version
   statusText('Snapshot saved. Benchmark command below.')
  })
+ async function refresh(){
+  const p=await api('progress')
+  $('runState').textContent=p.message
+  $('stats').textContent=p.done+' AI drafts · '+p.pending+' remaining · '+p.uncertain+' flagged · '+p.matched+' of '+p.checked+' reviewed drafts match exactly'
+  $('run').disabled=p.running||!p.pending
+  $('pause').disabled=!p.running
+ }
+ async function batch(sample){
+  if(!leave())return
+  rows=await api('audit?sample='+sample)
+  queue=sample?'audit':'conflicts';blind=false;pos=0
+  $('rank').hidden=true
+  for(const id of ['train','blind'])$(id).setAttribute('aria-pressed','false')
+  draw()
+ }
+ $('conflicts').onclick=guard(()=>batch(false))
+ $('audit').onclick=guard(()=>batch(true))
+ $('run').onclick=guard(async()=>{await api('run?size='+$('size').value,{});await refresh()})
+ $('pause').onclick=guard(async()=>{await api('pause',{});statusText('Pausing after the current request.')})
+ $('export').onclick=guard(async()=>{const result=await api('export',{});$('version').textContent=result.count+' provisional rows in private/reviews-v1/'+result.file})
  await load(false)
+ await refresh()
+ setInterval(()=>refresh().catch(()=>{$('runState').textContent='Reconnect to the lab'}),4000)
 }
 guard(start)()

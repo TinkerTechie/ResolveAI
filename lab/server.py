@@ -1,6 +1,7 @@
 """Local single-reviewer lab. No connection to customer or financial tables."""
 
-import secrets
+import secrets, json
+from .auto import Worker, eligible, digest
 from pathlib import Path
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request, HTTPException
@@ -23,8 +24,12 @@ assets = Path(__file__).parent
 
 
 def create(root=ROOT):
-    rows = dataset(root)
+    base = dataset(root)
+    pool = eligible(root, base)
+    rows = pool | base
     path = root / "annotations.sqlite"
+
+    worker = Worker(path, pool)
 
     @asynccontextmanager
     async def lifespan(app):
@@ -36,6 +41,7 @@ def create(root=ROOT):
                 if rows[k]["split"] != s:
                     raise ValueError("Split assignment changed")
         yield
+        worker.stop.set()
 
     api = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     nonce = secrets.token_hex(32)
@@ -80,7 +86,7 @@ def create(root=ROOT):
         with connect(path) as db:
             labels = latest(db)
         data = []
-        for k, r in rows.items():
+        for k, r in base.items():
             if (r["split"] == "test") != blind:
                 continue
             saved = labels.get(k)
@@ -116,7 +122,9 @@ def create(root=ROOT):
             if r["split"] == "train" and k in labels and not labels[k]["exclude"]
         ]
         pending = [
-            r for k, r in rows.items() if r["split"] == "train" and k not in labels
+            r
+            for k, r in rows.items()
+            if k in base and r["split"] == "train" and k not in labels
         ]
         scores = rank(train, pending)
         return sorted(scores, key=scores.get)
@@ -128,6 +136,63 @@ def create(root=ROOT):
         if not labels:
             raise HTTPException(400, "Save a review first")
         return {"version": snapshot(rows, labels, root)}
+
+    @api.get("/api/progress")
+    def progress():
+        return worker.status()
+
+    @api.post("/api/run")
+    def start(size: int = 25):
+        if size not in (25, 100, 500, 15000):
+            raise HTTPException(422)
+        if not worker.start(size):
+            raise HTTPException(409, "Already running")
+        return {"ok": True}
+
+    @api.post("/api/pause")
+    def pause():
+        worker.stop.set()
+        return {"ok": True}
+
+    @api.get("/api/audit")
+    def audit(sample: bool = False):
+        with connect(path) as db:
+            proposals = worker.proposals(db)
+            labels = latest(db)
+        ids = sorted(
+            (
+                k
+                for k in proposals
+                if k not in labels and (sample or not proposals[k]["agreement"])
+            ),
+            key=lambda k: digest("audit1:" + k),
+        )
+        return [
+            pool[k]
+            | dict(
+                saved=None,
+                suggestions={} if sample else proposals[k]["aspects"],
+                language=None if sample else proposals[k]["language"],
+            )
+            for k in ids[:100]
+        ]
+
+    @api.post("/api/export")
+    def export():
+        with connect(path) as db:
+            proposals = worker.proposals(db)
+            labels = latest(db)
+        records = [
+            pool[k] | v | dict(source="provisional")
+            for k, v in sorted(proposals.items())
+            if k not in labels and v["agreement"]
+        ]
+        if not records:
+            raise HTTPException(400, "No unreviewed matching proposals")
+        content = "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in records)
+        file = root / ("provisional-" + digest(content) + ".jsonl")
+        file.write_text(content)
+        return dict(file=file.name, count=len(records))
 
     return api
 
