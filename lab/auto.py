@@ -186,6 +186,7 @@ class Worker:
         audited = [k for k in done if k in human and not human[k]["exclude"]]
         counts = Counter(v["route"] for k, v in done.items() if k not in human)
         return dict(
+            provisional=counts["matched"],
             coverage=counts["coverage"],
             legacy=counts["legacy"],
             training=sum(

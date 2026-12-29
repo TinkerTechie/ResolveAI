@@ -38,19 +38,27 @@ def rank(train, pending):
     return {r["id"]: float(np.min(abs(p - 0.5))) for r, p in zip(pending, scores)}
 
 
-def benchmark(version):
+def benchmark(version, root=None):
+    root = root or ROOT
     if len(version) != 64 or not all(c in "0123456789abcdef" for c in version):
         raise ValueError("Invalid version")
-    text = (ROOT / "versions" / (version + ".jsonl")).read_text()
+    text = (root / "versions" / (version + ".jsonl")).read_text()
     if digest(text) != version:
         raise ValueError("Snapshot has changed")
     rows = [r for r in map(json.loads, text.splitlines()) if not r["exclude"]]
     tr, te = ([r for r in rows if r["split"] == s] for s in ("train", "test"))
+    if any(r.get("source", "human") != "human" for r in te):
+        raise ValueError("Blind evaluation requires human decisions")
     if len(tr) < 20 or len(te) < 10:
         raise ValueError("Label at least 20 training and 10 blind reviews")
     if {key(r["complaint"]) for r in tr} & {key(r["complaint"]) for r in te}:
         raise ValueError("Overlapping text")
-    report = {"version": version, "train": len(tr), "test": len(te)}
+    report = {
+        "version": version,
+        "train": len(tr),
+        "test": len(te),
+        "provisional": sum(r.get("source") == "provisional" for r in tr),
+    }
     for task in ["category", "aspect_sentiment"]:
 
         def targets(r):

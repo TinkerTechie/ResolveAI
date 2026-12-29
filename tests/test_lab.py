@@ -41,6 +41,23 @@ def test_workflow(tmp_path, monkeypatch):
             len(tr) == 300 and len(te) == 150 and not any(r["suggestions"] for r in te)
         )
         assert not {r["id"] for r in tr} & {r["id"] for r in te}
+        from lab.data import connect
+
+        assert c.post("/api/assisted").status_code == 400
+        with connect(tmp_path / "annotations.sqlite") as db:
+            for r in [tr[0], tr[20], tr[21], te[0]]:
+                draft = dict(
+                    model="test",
+                    prompt="fixture",
+                    language="en",
+                    agreement=True,
+                    aspects={r["complaint"].split()[-1]: "negative"}
+                    if r != tr[21]
+                    else {"comfort": "positive"},
+                )
+                db.execute(
+                    "INSERT INTO proposals VALUES (?,?)", (r["id"], json.dumps(draft))
+                )
         for r in tr[:20] + te[:10]:
             body = dict(
                 id=r["id"],
@@ -54,6 +71,22 @@ def test_workflow(tmp_path, monkeypatch):
             c.post("/api/save", json=body | {"aspects": {"fake": "mixed"}}).status_code
             == 422
         )
+        assert c.get("/api/progress").json()["provisional"] == 1
+        priority = c.get("/api/priority").json()
+        assert [r["id"] for r in priority] == [tr[21]["id"]]
+        assert priority[0]["ranked"] and not priority[0]["suggestions"]
+        assisted = c.post("/api/assisted").json()
+        assert (
+            assisted["train"] == 21
+            and assisted["test"] == 10
+            and assisted["provisional"] == 1
+        )
+        file = tmp_path / "versions" / (assisted["version"] + ".jsonl")
+        records = list(map(json.loads, file.read_text().splitlines()))
+        assert [r["id"] for r in records if r["source"] == "provisional"] == [
+            tr[20]["id"]
+        ]
+        assert all(r["source"] == "human" for r in records if r["split"] == "test")
         assert len(c.post("/api/rank").json()) == 280
         version = c.post("/api/version").json()["version"]
         assert version == c.post("/api/version").json()["version"]

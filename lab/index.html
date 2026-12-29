@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ResolveAI · Review lab</title><link rel="stylesheet" href="/style.css"><script defer src="/app.js?v=6"></script></head>
+<title>ResolveAI · Review lab</title><link rel="stylesheet" href="/style.css"><script defer src="/app.js?v=7"></script></head>
 <body>
 <header><div><b>ResolveAI</b> / Review lab</div><button id="freeze">Save dataset version</button></header>
 <main>
@@ -8,7 +8,10 @@
 <p id="readiness"></p><p id="breakdown" hidden></p><p id="stats" role="status">Loading checkpoints…</p>
 <nav><select id="size" aria-label="Batch size"><option value="25">25 reviews</option><option value="100">100 reviews</option><option value="500">500 reviews</option><option value="15000">All remaining</option></select>
 <button id="run">Start / resume</button><button id="pause">Pause</button>
-<button id="conflicts">Disagreements</button><button id="coverage">Rule gaps &amp; older matches</button><button id="audit">Random audit</button><button id="export">Export provisional</button></nav></section>
+<button id="conflicts">Disagreements</button><button id="coverage">Rule gaps &amp; older matches</button><button id="audit">Random audit</button><button id="export">Export provisional</button></nav>
+<p>Exact rule matches enter assisted training provisionally. Your saved decisions take priority. Blind reviews stay separate.</p>
+<nav><button id="priority">Review up to 10 uncertain drafts</button><button id="assisted">Train &amp; evaluate</button></nav>
+<p id="metrics" role="status"></p></section>
 <nav><button id="train" aria-pressed="true">Training</button><button id="blind">Blind evaluation</button><button id="rank">Prioritize uncertain reviews</button></nav>
 <div class="meter"><strong id="count"></strong><progress id="progress"></progress></div>
 <div class="grid">

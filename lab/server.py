@@ -222,6 +222,78 @@ def create(root=ROOT):
             except ValueError as e:
                 raise HTTPException(409, str(e))
 
+    def assisted_labels():
+        with connect(path) as db:
+            db.execute("BEGIN")
+            labels = {k: v | {"source": "human"} for k, v in latest(db).items()}
+            drafts = worker.proposals(db)
+        for k, v in drafts.items():
+            if k in labels or v["route"] != "matched" or rows[k]["split"] != "train":
+                continue
+            labels[k] = dict(
+                source="provisional",
+                exclude=False,
+                aspects=v["aspects"],
+                language=v["language"],
+                model=v["model"],
+                prompt=v["prompt"],
+            )
+        return labels, drafts
+
+    @api.post("/api/assisted")
+    def assisted():
+        from .models import benchmark
+
+        labels, _ = assisted_labels()
+        train = [
+            v
+            for k, v in labels.items()
+            if not v["exclude"] and rows[k]["split"] == "train"
+        ]
+        ntest = sum(
+            not v["exclude"] and rows[k]["split"] == "test" for k, v in labels.items()
+        )
+        if (
+            len(train) < 20
+            or ntest < 10
+            or len({a for v in train for a in v["aspects"]}) < 2
+        ):
+            raise HTTPException(
+                400,
+                f"Have {len(train)} training and {ntest} blind. Need 20 training across two categories and 10 blind.",
+            )
+        version = snapshot(rows, labels, root)
+        try:
+            report = benchmark(version, root)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from None
+        (root / "versions" / (version + ".metrics.json")).write_text(
+            json.dumps(report, indent=2)
+        )
+        return report
+
+    @api.get("/api/priority")
+    def priority():
+        from .models import rank
+
+        labels, drafts = assisted_labels()
+        train = [
+            rows[k] | v
+            for k, v in labels.items()
+            if not v["exclude"] and rows[k]["split"] == "train"
+        ]
+        pending = [pool[k] for k in drafts if k not in labels]
+        scores = rank(train, pending)
+
+        def order(r):
+            k = r["id"]
+            return (scores.get(k, 1), drafts[k]["route"] != "conflicts", digest(k))
+
+        return [
+            r | dict(saved=None, suggestions={}, ranked=bool(scores))
+            for r in sorted(pending, key=order)[:10]
+        ]
+
     @api.post("/api/rank")
     def prioritize():
         from .models import rank

@@ -80,7 +80,7 @@ function draw(){
  $('prev').disabled=$('skip').disabled=!r
  $('quote').textContent=r?r.complaint:(queue?'No reviews in this queue.':'All blind reviews are complete.')
  $('number').textContent=r?(queue?queue.toUpperCase()+' · ':blind?'BLIND · ':'TRAIN · ')+r.id.slice(0,8)+(r.saved?(r.saved.exclude?' · EXCLUDED':' · SAVED'):''):''
- $('hints').hidden=blind||queue==='audit'||!r
+ $('hints').hidden=blind||['audit','priority'].includes(queue)||!r
  $('hintTitle').textContent=queue?'OLLAMA SUGGESTIONS':'RULE SUGGESTIONS'
  comparison(r)
  translate()
@@ -150,7 +150,7 @@ async function start(){
   const p=await api('progress')
   const errors=Object.entries(p.failures||{}).map(([why,n])=>n+' '+why).join(', ')
   $('runState').textContent=p.message+(errors?' · Invalid drafts: '+errors:'')
-  $('readiness').textContent='Human labels for baseline · '+p.training+' training (minimum 20) · '+p.blind+' blind (minimum 10) · At least two categories required'
+  $('readiness').textContent='Assisted training · '+p.training+' human + '+p.provisional+' provisional = '+(p.training+p.provisional)+' (minimum 20 across two categories) · '+p.blind+' blind (minimum 10)'
   $('stats').textContent=p.done+' AI drafts · '+p.pending+' remaining · '+p.uncertain+' disagreements · '+p.coverage+' rule gaps · '+p.legacy+' older matches · '+(p.checked?p.matched+' of '+p.checked+' human labels match AI aspects and sentiments':'No drafts checked by a person yet')
   $('run').disabled=p.running||!p.pending
   $('pause').disabled=!p.running
@@ -164,6 +164,27 @@ async function start(){
   for(const id of ['train','blind'])$(id).setAttribute('aria-pressed','false')
   draw()
  }
+ $('priority').onclick=guard(async()=>{
+  if(!leave())return
+  const list=await api('priority')
+  reviewed=0;rows=list;pos=0;blind=false;queue='priority'
+  $('rank').hidden=true
+  for(const id of ['train','blind'])$(id).setAttribute('aria-pressed','false')
+  draw()
+  statusText(!list.length?'No uncertain drafts left.':list[0].ranked?'Closest to the classifier decision boundary first.':'Showing disagreements first until the classifier has enough examples.')
+ })
+ $('assisted').onclick=guard(async()=>{
+  if(dirty)throw Error('Save or discard your current edits first.')
+  $('metrics').textContent='Preparing training snapshot…'
+  try{
+   const m=await api('assisted',{})
+   const lines=[m.train+' training including '+m.provisional+' provisional · '+m.test+' blind · micro / macro F1']
+   for(const task of ['category','aspect_sentiment'])for(const [kind,v] of Object.entries(m[task]))
+    lines.push(pretty(task)+' · '+(kind==='word'?'Logistic regression':'Linear SVM')+' · '+v.micro_f1.toFixed(3)+' / '+v.macro_f1.toFixed(3))
+   $('metrics').textContent=lines.join('\n')
+   $('version').textContent='private/reviews-v1/versions/'+m.version+'.metrics.json'
+  }catch(e){$('metrics').textContent=e.message}
+ })
  $('conflicts').onclick=guard(()=>batch(false))
  $('coverage').onclick=guard(()=>batch(false,true))
  $('audit').onclick=guard(()=>batch(true))
