@@ -1,6 +1,6 @@
 """Local single-reviewer lab. No connection to customer or financial tables."""
 
-import secrets, json
+import secrets, json, threading
 from .auto import Worker, eligible, digest, MODEL
 from pydantic import BaseModel
 from typing import Literal
@@ -238,13 +238,72 @@ def create(root=ROOT):
                 model=v["model"],
                 prompt=v["prompt"],
             )
+        from .models import confidence_review
+
+        train = [
+            rows[k] | v
+            for k, v in labels.items()
+            if rows[k]["split"] == "train" and not v["exclude"]
+        ]
+        scores = confidence_review(
+            train, [r for r in train if r["source"] == "provisional"]
+        )
+        for k, score in scores.items():
+            if score < 0.75:
+                del labels[k]
+                drafts[k]["route"] = "confidence"
+            else:
+                labels[k]["calibrated_min"] = score
         return labels, drafts
+
+    fitting = threading.Lock()
+    last_result = {}
 
     @api.post("/api/assisted")
     def assisted():
+        if not fitting.acquire(False):
+            raise HTTPException(409, "Training is already running.")
+        try:
+            result = fit_snapshot()
+            last_result["report"] = {
+                **{
+                    k: result[k]
+                    for k in (
+                        "version",
+                        "train",
+                        "test",
+                        "provisional",
+                        "selected",
+                        "withheld",
+                    )
+                },
+                **{
+                    task: {
+                        kind: {
+                            k: m[k]
+                            for k in ("precision", "recall", "micro_f1", "macro_f1")
+                        }
+                        for kind, m in result[task].items()
+                    }
+                    for task in ("category", "aspect_sentiment")
+                },
+            }
+            return result
+        finally:
+            fitting.release()
+
+    def after_batch():
+        try:
+            assisted()
+        except HTTPException as exc:
+            return "Batch saved · " + exc.detail
+        return "Batch saved · Evaluation complete"
+
+    def fit_snapshot():
         from .models import benchmark
 
-        labels, _ = assisted_labels()
+        labels, drafts = assisted_labels()
+        withheld = sum(d["route"] == "confidence" for d in drafts.values())
         train = [
             v
             for k, v in labels.items()
@@ -260,13 +319,14 @@ def create(root=ROOT):
         ):
             raise HTTPException(
                 400,
-                f"Have {len(train)} training and {ntest} blind. Need 20 training across two categories and 10 blind.",
+                f"Have {len(train)} training ({withheld} withheld by calibration) and {ntest} blind. Need 20 training across two categories and 10 blind.",
             )
         version = snapshot(rows, labels, root)
         try:
             report = benchmark(version, root)
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from None
+        report["withheld"] = withheld
         (root / "versions" / (version + ".metrics.json")).write_text(
             json.dumps(report, indent=2)
         )
@@ -287,7 +347,12 @@ def create(root=ROOT):
 
         def order(r):
             k = r["id"]
-            return (scores.get(k, 1), drafts[k]["route"] != "conflicts", digest(k))
+            return (
+                drafts[k]["route"] != "confidence",
+                scores.get(k, 1),
+                drafts[k]["route"] != "conflicts",
+                digest(k),
+            )
 
         return [
             r | dict(saved=None, suggestions={}, ranked=bool(scores))
@@ -329,13 +394,13 @@ def create(root=ROOT):
 
     @api.get("/api/progress")
     def progress():
-        return worker.status()
+        return worker.status() | last_result | {"fitting": fitting.locked()}
 
     @api.post("/api/run")
-    def start(size: int = 25):
+    def start(size: int = 25, auto_fit: bool = False):
         if size not in (25, 100, 500, 15000):
             raise HTTPException(422)
-        if not worker.start(size):
+        if not worker.start(size, after_batch if auto_fit else None):
             raise HTTPException(409, "Already running")
         return {"ok": True}
 

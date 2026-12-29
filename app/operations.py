@@ -227,7 +227,9 @@ def register(api, Role, Key, Ticket, owner):
                 (
                     await run(
                         c,
-                        "SELECT t.payload->>'issue' issue,count(*) n"
+                        """SELECT t.payload->>'issue' issue,count(*) n,
+                        count(*) FILTER(WHERE t.created_at >= now()-interval '168 hours' AND t.created_at < now()) recent,
+                        count(*) FILTER(WHERE t.created_at >= now()-interval '336 hours' AND t.created_at < now()-interval '168 hours') previous"""
                         + where
                         + " GROUP BY 1 ORDER BY 2 DESC",
                         **args,

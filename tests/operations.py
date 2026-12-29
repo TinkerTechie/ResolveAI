@@ -59,6 +59,9 @@ async def check():
 
         result = await summary()
         assert result["counts"]["queued"] == 1
+        assert (
+            result["issues"][0]["recent"] == 1 and result["issues"][0]["previous"] == 0
+        )
         await process(result["tickets"][0]["id"])
         result = await summary()
         assert result["counts"]["queued"] == 0

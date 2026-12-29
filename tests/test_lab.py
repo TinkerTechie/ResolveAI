@@ -81,6 +81,13 @@ def test_workflow(tmp_path, monkeypatch):
             and assisted["test"] == 10
             and assisted["provisional"] == 1
         )
+        for task in ("category", "aspect_sentiment"):
+            chosen = assisted["selected"][task]
+            assert chosen["human_rows"] == 20
+            assert chosen["kind"] in ("word", "character")
+            assert (tmp_path / "versions" / chosen["artifact"]).is_file()
+            assert "damaged" in assisted["category"]["word"]["confusion"]
+        assert c.get("/api/progress").json()["report"]["version"] == assisted["version"]
         file = tmp_path / "versions" / (assisted["version"] + ".jsonl")
         records = list(map(json.loads, file.read_text().splitlines()))
         assert [r["id"] for r in records if r["source"] == "provisional"] == [
@@ -144,3 +151,22 @@ def test_draft_comparison(monkeypatch):
     result = server.compare_draft("", draft)
     assert result["overlap"] == 1 / 3
     assert result["reasons"] == ["Different sentiment"]
+
+
+def test_calibration_never_uses_provisional_as_human():
+    human = [
+        dict(source="human", complaint="arrived " + word, aspects={word: "negative"})
+        for word in ["damaged", "missing"] * 30
+    ]
+    pending = [
+        dict(id="wrong", complaint="arrived damaged", aspects={"missing": "negative"}),
+        dict(id="right", complaint="arrived damaged", aspects={"damaged": "negative"}),
+    ]
+    assert (
+        models.confidence_review(
+            [r | {"source": "provisional"} for r in human], pending
+        )
+        == {}
+    )
+    scores = models.confidence_review(human, pending)
+    assert scores["wrong"] < 0.75 < scores["right"]

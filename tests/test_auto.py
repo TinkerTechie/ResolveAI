@@ -124,3 +124,14 @@ def test_aspects_and_routes(tmp_path):
         ]
     status = worker.status()
     assert status["coverage"] == status["legacy"] == status["uncertain"] == 1
+
+
+def test_batch_callback(tmp_path):
+    w = Worker(tmp_path / "db", {})
+    w.lock.acquire()
+    w.run(25, lambda: "training requested")
+    assert w.message == "training requested"
+    w.stop.set()
+    w.lock.acquire()
+    w.run(25, lambda: "unexpected")
+    assert w.message == "Paused"

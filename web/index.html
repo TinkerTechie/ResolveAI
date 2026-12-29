@@ -1,39 +1,249 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>ResolveAI • Operations</title><link href="/style.css" rel="stylesheet"><script defer src="/ui.js"></script></head>
-<body><header><b><i></i>ResolveAI</b><span>INR · Internal ledger only</span><button id="logout" hidden>Sign out</button></header>
-<div id="landing"><section id="welcome">
-<div class="mark" aria-hidden="true">✓</div>
-<h1 id="headline">Welcome back</h1>
-<p id="intro">Sign in to your ResolveAI workspace.</p>
-<div class="tabs"><button id="signin" aria-pressed="true">Sign in</button><button id="signup" aria-pressed="false">Create account</button></div>
-<a id="google" hidden href="/api/auth/google">Continue with Google</a>
-<form id="login">
-<label id="nameRow" hidden>Full name<input id="fullName" maxlength="100" autocomplete="name" placeholder="Aparna Singh"></label>
-<label><span id="emailLabel">Email or existing username</span><input id="username" autocomplete="username" required maxlength="254" placeholder="you@example.com"></label>
-<label>Password<input id="password" type="password" required autocomplete="current-password" maxlength="128" placeholder="Enter your password"></label>
-<label id="repeat" hidden>Confirm password<input id="again" type="password" autocomplete="new-password" placeholder="Repeat your password"></label>
-<div class="row"><label><input type="checkbox" id="show"> Show password</label><label id="keep"><input type="checkbox" id="remember"> Remember me</label></div>
-<button id="forgot" hidden type="button">Forgot password?</button>
-<p role="alert" id="loginError"></p><button id="enter">Sign in →</button></form><a href="/staff" id="portalSwitch">Staff sign in →</a>
-</section></div>
-<main hidden><section id="hub" hidden>
-<div class="row"><div><small>CUSTOMER PORTAL</small><h1 id="greeting"></h1></div><button id="sync">Refresh</button></div>
-<nav id="views"><button>My orders</button><button>Complaints</button><button>Refunds</button><button>Replacements</button><button>Profile</button></nav>
-<p id="updates" role="status"></p><div id="history"></div>
-</section><section id="buyerPanel"><small>01 &nbsp; / &nbsp; INTAKE</small><h1>Report an issue</h1>
-<button id="verifyEmail" hidden>Send verification email</button><form id="intake">
-<label>Workflow<select id="domain"><option value="commerce">Commerce</option><option value="medical">Medical audit</option><option value="engineering">Engineering audit</option><option value="civic">Civic audit</option></select></label>
-<div id="commerce"><label>Order ID<select id="order" required><option value="">Loading orders…</option></select></label>
-<div class="row"><label>Payment<select id="method" disabled><option>UPI</option><option>COD</option></select></label><label>Request<select id="action"><option>refund</option><option>replacement</option></select></label><label>Issue<select id="issue"><option>damaged</option><option>missing</option><option>wrong</option></select></label></div></div>
-<div id="audit" hidden><label>Independent record ID<input id="reference"></label><label>Claims · one field per line<textarea id="facts"></textarea></label><p>Use numbers or yes/no. Only structured claims will be checked.</p></div>
-<label>Message · Hindi, Hinglish or English<textarea id="message" maxlength="2000" placeholder="सामान टूटा है"></textarea></label>
-<label>Optional evidence · 8 MiB<input type="file" id="upload" accept="audio/*,image/png,image/jpeg,application/pdf"></label>
-<p>Do not include personal identifiers. Attachments require human review. Configured speech processing may send audio to a provider.</p>
-<button id="send">Submit request ↗</button></form><div id="conversation" role="status"></div></section>
-<section id="staffPanel"><small>02 &nbsp; / &nbsp; REVIEW DESK</small><h1>Decision trace</h1>
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>ResolveAI • Operations</title>
+    <link href="/style.css" rel="stylesheet" />
+    <script defer src="/ui.js"></script>
+  </head>
+  <body>
+    <header>
+      <b><i></i>ResolveAI</b><span>INR · Internal ledger only</span
+      ><button id="logout" hidden>Sign out</button>
+    </header>
+    <div id="landing">
+      <div class="story">
+        <small>RESOLVEAI &nbsp; / &nbsp; SUPPORT</small>
+        <h2>Every issue.<br /><em>One place.</em></h2>
+        <svg
+          class="wave"
+          aria-hidden="true"
+          viewBox="0 0 640 200"
+          fill="none"
+          stroke="url(#aurora)"
+          stroke-width="1.15"
+        >
+          <defs>
+            <linearGradient id="aurora">
+              <stop stop-color="#50f2cf" />
+              <stop offset=".48" stop-color="#86baff" />
+              <stop offset="1" stop-color="#d496ff" />
+            </linearGradient>
+          </defs>
+          <path d="M-20 50C110 240,180 -135,350 50 S530 175,680 20" />
+          <path d="M-20 53C110 234,180 -125,350 53 S530 167,680 24" />
+          <path d="M-20 56C110 228,180 -115,350 56 S530 159,680 28" />
+          <path d="M-20 59C110 222,180 -105,350 59 S530 151,680 32" />
+          <path d="M-20 62C110 216,180 -95,350 62 S530 143,680 36" />
+          <path d="M-20 65C110 210,180 -85,350 65 S530 135,680 40" />
+          <path d="M-20 68C110 204,180 -75,350 68 S530 127,680 44" />
+          <path d="M-20 71C110 198,180 -65,350 71 S530 119,680 48" />
+          <path d="M-20 74C110 192,180 -55,350 74 S530 111,680 52" />
+          <path d="M-20 77C110 186,180 -45,350 77 S530 103,680 56" />
+          <path d="M-20 80C110 180,180 -35,350 80 S530 95,680 60" />
+          <path d="M-20 83C110 174,180 -25,350 83 S530 87,680 64" />
+          <path d="M-20 86C110 168,180 -15,350 86 S530 79,680 68" />
+          <path d="M-20 89C110 162,180 -5,350 89 S530 71,680 72" />
+          <path d="M-20 92C110 156,180 5,350 92 S530 63,680 76" />
+          <path d="M-20 95C110 150,180 15,350 95 S530 55,680 80" />
+          <path d="M-20 98C110 144,180 25,350 98 S530 47,680 84" />
+          <path d="M-20 101C110 138,180 35,350 101 S530 39,680 88" />
+          <path d="M-20 104C110 132,180 45,350 104 S530 31,680 92" />
+          <path d="M-20 107C110 126,180 55,350 107 S530 23,680 96" />
+          <path d="M-20 110C110 120,180 65,350 110 S530 15,680 100" />
+          <path d="M-20 113C110 114,180 75,350 113 S530 7,680 104" />
+          <path d="M-20 116C110 108,180 85,350 116 S530 -1,680 108" />
+          <path d="M-20 119C110 102,180 95,350 119 S530 -9,680 112" />
+          <path d="M-20 122C110 96,180 105,350 122 S530 -17,680 116" />
+          <path d="M-20 125C110 90,180 115,350 125 S530 -25,680 120" />
+          <path d="M-20 128C110 84,180 125,350 128 S530 -33,680 124" />
+          <path d="M-20 131C110 78,180 135,350 131 S530 -41,680 128" />
+          <path d="M-20 134C110 72,180 145,350 134 S530 -49,680 132" />
+          <path d="M-20 137C110 66,180 155,350 137 S530 -57,680 136" />
+          <path d="M-20 140C110 60,180 165,350 140 S530 -65,680 140" />
+          <path d="M-20 143C110 54,180 175,350 143 S530 -73,680 144" />
+        </svg>
+        <p>
+          Track an order, share evidence and follow each decision from request
+          to resolution.
+        </p>
+      </div>
+      <section id="welcome">
+        <div class="mark" aria-hidden="true">✓</div>
+        <h1 id="headline">Welcome back</h1>
+        <p id="intro">Sign in to your ResolveAI workspace.</p>
+        <div class="tabs">
+          <button id="signin" aria-pressed="true">Sign in</button
+          ><button id="signup" aria-pressed="false">Create account</button>
+        </div>
+        <a id="google" hidden href="/api/auth/google">Continue with Google</a>
+        <form id="login">
+          <label id="nameRow" hidden
+            >Full name<input
+              id="fullName"
+              maxlength="100"
+              autocomplete="name"
+              placeholder="Aparna Singh"
+          /></label>
+          <label
+            ><span id="emailLabel">Email or existing username</span
+            ><input
+              id="username"
+              autocomplete="username"
+              required
+              maxlength="254"
+              placeholder="you@example.com"
+          /></label>
+          <label
+            >Password<input
+              id="password"
+              type="password"
+              required
+              autocomplete="current-password"
+              maxlength="128"
+              placeholder="Enter your password"
+          /></label>
+          <label id="repeat" hidden
+            >Confirm password<input
+              id="again"
+              type="password"
+              autocomplete="new-password"
+              placeholder="Repeat your password"
+          /></label>
+          <div class="row">
+            <label><input type="checkbox" id="show" /> Show password</label
+            ><label id="keep"
+              ><input type="checkbox" id="remember" /> Remember me</label
+            >
+          </div>
+          <button id="forgot" hidden type="button">Forgot password?</button>
+          <p role="alert" id="loginError"></p>
+          <button id="enter">Sign in →</button>
+        </form>
+        <a href="/staff" id="portalSwitch">Staff sign in →</a>
+      </section>
+    </div>
+    <main hidden>
+      <section id="hub" hidden>
+        <div class="row">
+          <div>
+            <small>CUSTOMER PORTAL</small>
+            <h1 id="greeting"></h1>
+          </div>
+          <button id="sync">Refresh</button>
+        </div>
+        <nav id="views">
+          <button>My orders</button><button>Complaints</button
+          ><button>Refunds</button><button>Replacements</button
+          ><button>Profile</button>
+        </nav>
+        <p id="updates" role="status"></p>
+        <div id="history"></div>
+      </section>
+      <section id="buyerPanel">
+        <small>01 &nbsp; / &nbsp; INTAKE</small>
+        <h1>Report an issue</h1>
+        <button id="verifyEmail" hidden>Send verification email</button>
+        <form id="intake">
+          <label
+            >Workflow<select id="domain">
+              <option value="commerce">Commerce</option>
+              <option value="medical">Medical audit</option>
+              <option value="engineering">Engineering audit</option>
+              <option value="civic">Civic audit</option>
+            </select></label
+          >
+          <div id="commerce">
+            <label
+              >Order ID<select id="order" required>
+                <option value="">Loading orders…</option>
+              </select></label
+            >
+            <div class="row">
+              <label
+                >Payment<select id="method" disabled>
+                  <option>UPI</option>
+                  <option>COD</option>
+                </select></label
+              ><label
+                >Request<select id="action">
+                  <option>refund</option>
+                  <option>replacement</option>
+                </select></label
+              ><label
+                >Issue<select id="issue">
+                  <option>damaged</option>
+                  <option>missing</option>
+                  <option>wrong</option>
+                </select></label
+              >
+            </div>
+          </div>
+          <div id="audit" hidden>
+            <label>Independent record ID<input id="reference" /></label
+            ><label
+              >Claims · one field per line<textarea id="facts"></textarea>
+            </label>
+            <p>
+              Use numbers or yes/no. Only structured claims will be checked.
+            </p>
+          </div>
+          <label
+            >Message · Hindi, Hinglish or English<textarea
+              id="message"
+              maxlength="2000"
+              placeholder="सामान टूटा है"
+            ></textarea>
+          </label>
+          <label
+            >Optional evidence · 8 MiB<input
+              type="file"
+              id="upload"
+              accept="audio/*,image/png,image/jpeg,application/pdf"
+          /></label>
+          <p>
+            Do not include personal identifiers. Attachments require human
+            review. Configured speech processing may send audio to a provider.
+          </p>
+          <button id="send">Submit request ↗</button>
+        </form>
+        <div id="conversation" role="status"></div>
+      </section>
+      <section id="staffPanel">
+        <small>02 &nbsp; / &nbsp; REVIEW DESK</small>
+        <h1>Decision trace</h1>
 
-<div class="row"><input aria-label="Ticket ID" id="tid" placeholder="Ticket UUID"><button id="watch">Inspect</button><button id="queue">Queue</button></div>
-<div id="pending"></div><p id="error" role="alert"></p>
-<article id="report"><p>Select a ticket to inspect it. The queue lists requests awaiting a decision.</p></article>
-<div id="controls" hidden><label>Reviewer finding<select id="reason"><option>insufficient</option><option>conflict</option><option>confirmed</option><option>exception</option></select></label>
-<div class="row"><button id="approve">Approve</button><button id="reject">Reject</button></div></div>
-</section></main></body></html>
+        <div class="row">
+          <input
+            aria-label="Ticket ID"
+            id="tid"
+            placeholder="Ticket UUID"
+          /><button id="watch">Inspect</button><button id="queue">Queue</button>
+        </div>
+        <div id="pending"></div>
+        <p id="error" role="alert"></p>
+        <article id="report">
+          <p>
+            Select a ticket to inspect it. The queue lists requests awaiting a
+            decision.
+          </p>
+        </article>
+        <div id="controls" hidden>
+          <label
+            >Reviewer finding<select id="reason">
+              <option>insufficient</option>
+              <option>conflict</option>
+              <option>confirmed</option>
+              <option>exception</option>
+            </select></label
+          >
+          <div class="row">
+            <button id="approve">Approve</button
+            ><button id="reject">Reject</button>
+          </div>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>

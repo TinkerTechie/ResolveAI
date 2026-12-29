@@ -210,15 +210,15 @@ class Worker:
             matched=sum(done[k]["aspects"] == human[k]["aspects"] for k in audited),
         )
 
-    def start(self, n):
+    def start(self, n, after=None):
         if not self.lock.acquire(False):
             return False
         self.stop.clear()
         self.message = "Connecting to Ollama"
-        threading.Thread(target=self.run, args=(n,), daemon=True).start()
+        threading.Thread(target=self.run, args=(n, after), daemon=True).start()
         return True
 
-    def run(self, n):
+    def run(self, n, after=None):
         try:
             with httpx.Client(
                 base_url="http://127.0.0.1:11434", trust_env=False, timeout=120
@@ -272,6 +272,9 @@ class Worker:
                             (k, json.dumps(proposal), k),
                         )
                 self.message = "Paused" if self.stop.is_set() else "Batch finished"
+                if after and not self.stop.is_set():
+                    self.message = "Training local baselines"
+                    self.message = after()
         except Exception as e:
             self.message = "Stopped: " + type(e).__name__
         finally:

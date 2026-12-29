@@ -1,31 +1,193 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ResolveAI · Review lab</title><link rel="stylesheet" href="/style.css"><script defer src="/app.js?v=7"></script></head>
-<body>
-<header><div><b>ResolveAI</b> / Review lab</div><button id="freeze">Save dataset version</button></header>
-<main>
-<section id="automation"><div class="row"><strong>Local auto-labelling · Gemma 3 1B</strong><span id="runState"></span></div>
-<p id="readiness"></p><p id="breakdown" hidden></p><p id="stats" role="status">Loading checkpoints…</p>
-<nav><select id="size" aria-label="Batch size"><option value="25">25 reviews</option><option value="100">100 reviews</option><option value="500">500 reviews</option><option value="15000">All remaining</option></select>
-<button id="run">Start / resume</button><button id="pause">Pause</button>
-<button id="conflicts">Disagreements</button><button id="coverage">Rule gaps &amp; older matches</button><button id="audit">Random audit</button><button id="export">Export provisional</button></nav>
-<p>Exact rule matches enter assisted training provisionally. Your saved decisions take priority. Blind reviews stay separate.</p>
-<nav><button id="priority">Review up to 10 uncertain drafts</button><button id="assisted">Train &amp; evaluate</button></nav>
-<p id="metrics" role="status"></p></section>
-<nav><button id="train" aria-pressed="true">Training</button><button id="blind">Blind evaluation</button><button id="rank">Prioritize uncertain reviews</button></nav>
-<div class="meter"><strong id="count"></strong><progress id="progress"></progress></div>
-<div class="grid">
-<section><small id="number"></small><h1>Customer review</h1><label id="reader">Read review in<select id="readIn"><option value="">Original</option><option value="hi">Hindi</option><option value="en">English</option><option value="hinglish">Hinglish</option></select></label>
-<p id="translation" role="status"></p><button type="button" id="retryTranslation" hidden>Retry translation</button><blockquote id="quote"></blockquote>
-<div class="row"><button id="prev">← Previous</button><button id="skip">Skip →</button></div>
-<aside hidden id="comparison"></aside><aside id="hints"><small id="hintTitle">RULE SUGGESTIONS</small><p id="suggestions"></p><button id="apply">Apply suggestions</button></aside>
-<p id="guide">Select each issue the customer mentions. Use damaged for physical harm and defective for a fault. A missing feature is not a missing delivery.</p>
-</section>
-<section id="editor"><label>Original language<select id="language"><option value="">Choose…</option></select></label>
-<p id="chosen" aria-live="polite"></p><h2>Aspects</h2>
-<p>Choose the sentiment for each aspect. Use a fallback category alone.</p>
-<div id="labels"></div>
-<div class="row foot"><button id="exclude">Exclude review</button><button id="save">Save &amp; next →</button></div>
-</section></div>
-<p id="status" role="status"></p><output id="version"></output>
-</main></body></html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>ResolveAI · Review lab</title>
+    <link rel="stylesheet" href="/style.css" />
+    <script defer src="/app.js?v=8"></script>
+  </head>
+  <body>
+    <header>
+      <b><i></i>ResolveAI</b><span>Review lab</span
+      ><button id="freeze">Save dataset version</button>
+    </header>
+    <main>
+      <section id="automation">
+        <div class="hero">
+          <svg
+            class="wave"
+            aria-hidden="true"
+            viewBox="0 0 640 200"
+            fill="none"
+            stroke="url(#aurora)"
+            stroke-width="1.15"
+          >
+            <defs>
+              <linearGradient id="aurora">
+                <stop stop-color="#50f2cf" />
+                <stop offset=".48" stop-color="#86baff" />
+                <stop offset="1" stop-color="#d496ff" />
+              </linearGradient>
+            </defs>
+            <path d="M-20 50C110 240,180 -135,350 50 S530 175,680 20" />
+            <path d="M-20 53C110 234,180 -125,350 53 S530 167,680 24" />
+            <path d="M-20 56C110 228,180 -115,350 56 S530 159,680 28" />
+            <path d="M-20 59C110 222,180 -105,350 59 S530 151,680 32" />
+            <path d="M-20 62C110 216,180 -95,350 62 S530 143,680 36" />
+            <path d="M-20 65C110 210,180 -85,350 65 S530 135,680 40" />
+            <path d="M-20 68C110 204,180 -75,350 68 S530 127,680 44" />
+            <path d="M-20 71C110 198,180 -65,350 71 S530 119,680 48" />
+            <path d="M-20 74C110 192,180 -55,350 74 S530 111,680 52" />
+            <path d="M-20 77C110 186,180 -45,350 77 S530 103,680 56" />
+            <path d="M-20 80C110 180,180 -35,350 80 S530 95,680 60" />
+            <path d="M-20 83C110 174,180 -25,350 83 S530 87,680 64" />
+            <path d="M-20 86C110 168,180 -15,350 86 S530 79,680 68" />
+            <path d="M-20 89C110 162,180 -5,350 89 S530 71,680 72" />
+            <path d="M-20 92C110 156,180 5,350 92 S530 63,680 76" />
+            <path d="M-20 95C110 150,180 15,350 95 S530 55,680 80" />
+            <path d="M-20 98C110 144,180 25,350 98 S530 47,680 84" />
+            <path d="M-20 101C110 138,180 35,350 101 S530 39,680 88" />
+            <path d="M-20 104C110 132,180 45,350 104 S530 31,680 92" />
+            <path d="M-20 107C110 126,180 55,350 107 S530 23,680 96" />
+            <path d="M-20 110C110 120,180 65,350 110 S530 15,680 100" />
+            <path d="M-20 113C110 114,180 75,350 113 S530 7,680 104" />
+            <path d="M-20 116C110 108,180 85,350 116 S530 -1,680 108" />
+            <path d="M-20 119C110 102,180 95,350 119 S530 -9,680 112" />
+            <path d="M-20 122C110 96,180 105,350 122 S530 -17,680 116" />
+            <path d="M-20 125C110 90,180 115,350 125 S530 -25,680 120" />
+            <path d="M-20 128C110 84,180 125,350 128 S530 -33,680 124" />
+            <path d="M-20 131C110 78,180 135,350 131 S530 -41,680 128" />
+            <path d="M-20 134C110 72,180 145,350 134 S530 -49,680 132" />
+            <path d="M-20 137C110 66,180 155,350 137 S530 -57,680 136" />
+            <path d="M-20 140C110 60,180 165,350 140 S530 -65,680 140" />
+            <path d="M-20 143C110 54,180 175,350 143 S530 -73,680 144" />
+          </svg>
+          <div>
+            <small>REVIEW INTELLIGENCE</small>
+            <h1>Review lab</h1>
+            <div class="engine">
+              Gemma 3 1B · Local
+              <span id="runState" role="status">Connecting…</span>
+            </div>
+          </div>
+        </div>
+        <div class="tiles">
+          <div>
+            <span>AI drafts</span><strong id="drafts">—</strong
+            ><progress id="processed" aria-label="Pool processed"></progress
+            ><span id="remaining"></span>
+          </div>
+          <div>
+            <span>Training candidates</span><strong id="examples">—</strong
+            ><span id="sources"></span>
+          </div>
+          <div>
+            <span>Disagreements</span><strong id="diff">—</strong
+            ><span id="gaps"></span>
+          </div>
+          <div>
+            <span>Blind evaluation</span><strong id="blindCount">—</strong
+            ><span>Low ratings only · 10 minimum</span>
+          </div>
+        </div>
+        <div class="actions">
+          <nav>
+            <select id="size" aria-label="Batch size">
+              <option value="25">25 reviews</option>
+              <option value="100">100 reviews</option>
+              <option value="500">500 reviews</option>
+              <option value="15000">All remaining</option>
+            </select>
+            <button id="run">▶ Start / resume</button
+            ><button id="pause">Pause</button>
+          </nav>
+          <nav>
+            <label
+              ><input type="checkbox" id="autoFit" /> Train after batch</label
+            ><button id="assisted">Train &amp; evaluate ↗</button>
+          </nav>
+        </div>
+        <p id="readiness"></p>
+        <p id="metrics" role="status"></p>
+        <button hidden id="download">Download evaluation report</button>
+        <details>
+          <summary>Dataset details &amp; export</summary>
+          <p id="stats"></p>
+          <p>
+            Exact matches between Gemma and rules count as provisional. Human
+            decisions take priority. The blind sample covers only 1–2 star
+            reviews. Use a fresh holdout before deployment.
+          </p>
+          <button id="export">Export provisional</button>
+        </details>
+      </section>
+      <nav id="queues" aria-label="Review queues">
+        <button id="train" aria-pressed="true">Training</button
+        ><button id="priority">Top 10 uncertain</button
+        ><button id="conflicts">Disagreements</button
+        ><button id="coverage">Rule gaps &amp; older matches</button
+        ><button id="audit">Random audit</button
+        ><button id="blind">Blind evaluation</button>
+      </nav>
+      <p id="breakdown" hidden></p>
+      <div class="meter">
+        <strong id="count"></strong><progress id="progress"></progress
+        ><button id="rank">Prioritize uncertain reviews</button>
+      </div>
+      <div class="grid">
+        <section>
+          <small id="number"></small>
+          <h1>Customer review</h1>
+          <label id="reader"
+            >Read review in<select id="readIn">
+              <option value="">Original</option>
+              <option value="hi">Hindi</option>
+              <option value="en">English</option>
+              <option value="hinglish">Hinglish</option>
+            </select></label
+          >
+          <p id="translation" role="status"></p>
+          <button type="button" id="retryTranslation" hidden>
+            Retry translation
+          </button>
+          <blockquote id="quote"></blockquote>
+          <div class="row">
+            <button id="prev">← Previous</button
+            ><button id="skip">Skip →</button>
+          </div>
+          <aside hidden id="comparison"></aside>
+          <aside id="hints">
+            <small id="hintTitle">RULE SUGGESTIONS</small>
+            <p id="suggestions"></p>
+            <button id="apply">Apply suggestions</button>
+          </aside>
+          <p id="guide">
+            Select each issue the customer mentions. Use damaged for physical
+            harm and defective for a fault. A missing feature is not a missing
+            delivery.
+          </p>
+        </section>
+        <section id="editor">
+          <label
+            >Original language<select id="language">
+              <option value="">Choose…</option>
+            </select></label
+          >
+          <p id="chosen" aria-live="polite"></p>
+          <h2>Aspects</h2>
+          <p>
+            Choose the sentiment for each aspect. Use a fallback category alone.
+          </p>
+          <div id="labels"></div>
+          <div class="row foot">
+            <button id="exclude">Exclude review</button
+            ><button id="save">Save &amp; next →</button>
+          </div>
+        </section>
+      </div>
+      <p id="status" role="status"></p>
+      <output id="version"></output>
+    </main>
+  </body>
+</html>

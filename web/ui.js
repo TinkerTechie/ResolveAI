@@ -203,6 +203,9 @@ for (const name of ['approve','reject']) {
   panel.innerHTML = `
 <div class="row"><div><small>COMMERCE · OPERATIONS</small><h1>Complaint overview</h1></div>
 <button id="opsConnect">Load dashboard</button></div>
+<details><summary>Review lab &nbsp; / &nbsp; Compare models</summary>
+<label>Open a local evaluation report<input id="labReport" type="file" accept=".json"></label>
+<p id="labScores" role="status">Choose the metrics JSON from the lab. Your browser reads it locally.</p></details>
 <div id="bulk"><details><summary>Import merchant orders</summary>
 <p>Use verified customer emails. Up to 500 orders per CSV.</p>
 <code>order_id,email,product,amount,method,delivered</code>
@@ -212,10 +215,31 @@ for (const name of ['approve','reject']) {
 <p id="opsNote" role="status"></p>
 <div hidden id="opsData"><div class="row"><select id="opsBuyer" aria-label="Customer"><option value="">All customers</option></select><select id="opsBatch" aria-label="Select batch"></select>
 <select id="opsState" aria-label="Filter status"><option value="">All states</option><option>queued</option><option>review</option><option>closed</option><option>blocked</option><option>rejected</option></select></div>
-<p id="opsHistory"></p><div id="opsCards"></div><p id="opsIssues"></p>
+<p id="opsHistory"></p><div id="opsCards"></div><h2>Issue trends</h2><p>Ticket volume by issue · last 7 days vs previous 7 days · based on ticket creation time, including imports</p><div id="opsIssues"></div>
 <div class="opsScroll"><table><thead><tr><th>Customer</th><th>Order</th><th>Issue</th><th>Requested</th><th>State</th><th>Result or review reason</th><th>Evidence</th></tr></thead><tbody id="opsRows"></tbody></table></div>
 <div class="row"><button id="opsPrev">Previous</button><p id="opsPage"></p><button id="opsNext">Next</button></div></div>`;
   home.before(panel);
+  $("labReport").onchange=async event=>{
+    const file=event.target.files[0]
+    if(!file)return
+    try{
+      if(file.size>2000000)throw Error()
+      const report=JSON.parse(await file.text())
+      if(!/^[a-f0-9]{64}$/.test(report.version)||!Number.isSafeInteger(report.test)||report.test<1)throw Error()
+      const score=n=>{
+        if(!Number.isFinite(n)||n<0||n>1)throw Error()
+        return (100*n).toFixed(1)+"%"
+      }
+      const lines=["Local report · "+report.version.slice(0,8)+" · "+report.test+" low-rating blind examples"]
+      for(const task of ["category","aspect_sentiment"]){
+        for(const kind of ["word","character"]){
+          const m=report[task][kind]
+          lines.push((task==="category"?"Category":"Aspect + sentiment")+" · "+(kind==="word"?"Logistic regression":"Linear SVM")+" · Micro F1 "+score(m.micro_f1)+" · Macro F1 "+score(m.macro_f1))
+        }
+      }
+      $("labScores").textContent=lines.join("\n")
+    }catch{$("labScores").textContent="Choose a valid Review lab metrics JSON under 2 MB."}
+  }
   let timer,
     offset = 0,
     batch = "",
@@ -288,9 +312,22 @@ for (const name of ['approve','reject']) {
         add(el, "small", k);
         add(el, "strong", v);
       }
-      $("opsIssues").textContent =
-        "Reported issues   ·   " +
-        (r.issues.map((x) => x.issue + " " + x.n).join("   /   ") || "None");
+      const chart=$("opsIssues")
+      chart.replaceChildren()
+      if(!r.issues.length)add(chart,"p","No issues in this selection.")
+      for(const {issue,n,recent,previous} of r.issues){
+        const item=add(chart,"article","")
+        const spike=recent>=5 && recent-previous>=3 && recent>=1.5*previous
+        if(spike)item.className="spike"
+        add(item,"small",(issue||"Unclassified").toUpperCase()+(spike?" · RISING":""))
+        add(item,"strong",recent+" in 7 days")
+        const bar=add(item,"progress","")
+        bar.max=Math.max(1,c.total)
+        bar.value=n
+        bar.setAttribute("aria-label","Share of all tickets in selection")
+        const delta=recent-previous
+        add(item,"p",previous+" previous · "+(delta>0?"+":"")+delta+" change · "+n+" total")
+      }
       const rows = $("opsRows");
       rows.replaceChildren();
       for (const t of r.tickets) {
@@ -412,6 +449,8 @@ for (const name of ['approve','reject']) {
 
 const staffPage=location.pathname==='/staff'
 if(staffPage){
+ document.querySelector('.story h2').textContent='Review with context.'
+ document.querySelector('.story p').textContent='Compare claims, inspect evidence and follow each decision through the review queue.'
  $('signup').parentElement.hidden=$('keep').hidden=true
  $('headline').textContent='Staff sign in'
  $('intro').textContent='Support, managers and administrators'

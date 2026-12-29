@@ -25,6 +25,9 @@ Choose the language. Select a sentiment for every relevant aspect. Leave unrelat
 | return_issue | Refusal, return policy, exchange or replacement |
 | payment_issue | Failed or duplicate charges |
 | misleading_description | A discrepancy with a listing, feature or advertisement |
+| comfort | Fit, discomfort and ear pain |
+| durability | Longevity or wear over time |
+| value_for_money | Price relative to benefit |
 | other | A clear opinion outside these categories, alone |
 | insufficient_information | Too little information to identify a topic, alone |
 
@@ -42,8 +45,20 @@ The benchmark fits one-vs-rest word logistic regression and character SVM for ca
 
 ## Optional Ollama pilot on an 8 GB Mac
 
-Keep Ollama running with gemma3:1b installed. Stop other memory-heavy applications if necessary. Start the lab with the command above. Select 25 reviews and Start / resume. The worker connects only to 127.0.0.1:11434 with HTTP proxy handling disabled. It sends just the review text, one request at a time. A JSON schema bounds the categories, language and sentiment output. After three invalid outputs the review moves to Disagreements with a reason and the batch continues. Repeated identical labels require review. Three failed HTTP requests pause the worker for provider troubleshooting. A pause can discard an in-flight result. Completed suggestions are committed individually to annotations.sqlite. Resume processes the next unprocessed batch, even after restarting. Keep the same local model tag throughout a run.
+Keep Ollama running with gemma3:1b installed. Stop other memory-heavy applications if necessary. Start the lab with the command above. Select 25 reviews and Start / resume. The worker connects only to 127.0.0.1:11434 with HTTP proxy handling disabled. It sends just the review text, one request at a time. A JSON schema bounds the categories, language and sentiment output. After three invalid outputs the review moves to Disagreements with a reason and the batch continues. Identical labels collapse into one. Opposing sentiments for the same aspect trigger a retry. Three failed HTTP requests pause the worker for provider troubleshooting. A pause can discard an in-flight result. Completed suggestions are committed individually to annotations.sqlite. Resume processes the next unprocessed batch, even after restarting. Keep the same local model tag throughout a run.
 
 The pool excludes blind texts and their normalized equivalents. Existing manual labels take priority. Disagreements shows up to 100 unreviewed drafts with mismatched rules or unclear language. Random audit hides suggestions for up to 100 unreviewed drafts in deterministic shuffled order. Audit first, before correcting disagreements. Select language and aspect sentiments independently. The match count combines all reviewed drafts, excluding exclusions, and compares the exact aspect-to-sentiment mapping. It is not a calibrated confidence or unbiased estimate of model quality.
 
-Export provisional writes only unreviewed, exact rule matches with known language to a separate private JSONL file. Rules and a small model can agree and still be wrong. Keep these proposals out of benchmark snapshots and operational decisions. Save dataset version still uses only manual decisions. Stop the server before backing up local data.
+Export provisional writes only unreviewed, exact rule matches with known language to a separate private JSONL file. Rules and a small model can agree and still be wrong. Use these only for exploratory training. They cannot authorize operational decisions. Save dataset version still uses only manual decisions. Stop the server before backing up local data.
+
+## Automated experiments
+
+Run `bash infra/review-lab.sh` to prepare missing data on first use and launch the local lab. The launcher stops on partial datasets. For subsequent runs it reuses the existing queue. Keep Ollama available on port 11434. Select Train after batch and run a small batch. A completed batch triggers one training attempt. Pausing skips training. Ineligible runs preserve drafts and display the missing requirements.
+
+Train & evaluate combines eligible exact matches with human decisions. The minimum is 20 training records across two categories and ten human blind reviews. Rules do not establish correctness. At 60 human training records with at least two labels represented by ten positive and ten negative membership examples each, three-fold sigmoid calibration can withhold provisional examples fully covered by those labels. The minimum binary agreement threshold of 0.75 is experimental. This checks aspect membership only. Unsupported categories continue under the original exact-match heuristic. Top 10 uncertain prioritizes withheld drafts. Export provisional contains the raw matches before this filter.
+
+Model selection needs ten human training records across two classes. Three training folds score the word and character models on held-out human training examples using micro F1. The higher score wins separately for each task, with word logistic regression winning ties. Scores on the low-rating blind set remain separate. Test-only labels count as misses. The report includes precision, recall, F1 and per-label confusion matrices in TN/FP, FN/TP order. With too little human training data the experiment compares both models without saving a winner.
+
+Snapshots, metrics and selected v2 model artifacts stay in private/reviews-v1/versions. Only load trusted local joblib files. Download evaluation report saves aggregate metrics. Staff can open the JSON under Compare models in their own browser. This does not promote the lab classifier to the ledger. Rising issue badges use rolling ticket counts, including imports, with at least five recent tickets, three more than the previous week and at least 50 percent growth when the previous count is nonzero. They are triage hints, sensitive to import and traffic volume.
+
+[Local verification and Antigravity handoff](antigravity.md)
