@@ -1,0 +1,91 @@
+const $=id=>document.getElementById(id)
+let cfg,rows=[],pos=0,blind=false,busy=false,dirty=false
+const pretty=s=>s.replaceAll('_',' ').replace(/^./,x=>x.toUpperCase())
+const statusText=t=>$('status').textContent=t
+async function api(path,body){
+ const r=await fetch('/api/'+path,{method:body?'POST':'GET',headers:{'X-Lab':cfg.nonce,'Content-Type':'application/json'},body:JSON.stringify(body)})
+ if(!r.ok){const err=await r.json();throw Error(typeof err.detail==='string'?err.detail:'Check your choices or reload the lab.')}
+ return r.json()
+}
+function guard(fn){return async()=>{
+ if(busy)return
+ busy=true;statusText('')
+ try{await fn()}catch(e){statusText(e.message)}finally{busy=false}
+}}
+function leave(){return !dirty||confirm('Discard unsaved changes?')}
+function draw(){
+ dirty=false
+ const r=rows[pos],total=blind?150:300,done=total-rows.filter(x=>!x.saved).length
+ $('count').textContent=done+' / '+total+' reviewed'
+ $('progress').max=total;$('progress').value=done
+ $('editor').hidden=!r
+ $('prev').disabled=$('skip').disabled=!r
+ $('quote').textContent=r?r.complaint:'All blind reviews are complete.'
+ $('number').textContent=r?(blind?'BLIND · ':'TRAIN · ')+r.id.slice(0,8)+(r.saved?(r.saved.exclude?' · EXCLUDED':' · SAVED'):''):''
+ $('hints').hidden=blind||!r
+ if(!r)return
+ $('language').value=r.saved?.language||''
+ $('labels').replaceChildren()
+ for(const label of cfg.labels){
+  const line=document.createElement('label'),sel=document.createElement('select')
+  line.textContent=pretty(label)
+  sel.id='a_'+label;sel.add(new Option('—',''))
+  for(const pol of cfg.sentiments)sel.add(new Option(pretty(pol),pol))
+  sel.value=r.saved?.aspects[label]||''
+  sel.onchange=()=>dirty=true
+  line.append(sel);$('labels').append(line)
+ }
+ $('suggestions').textContent=Object.entries(r.suggestions).map(([l,s])=>pretty(l)+' · '+s).join('\n')||'No matching rule. Label manually.'
+ $('apply').disabled=!Object.keys(r.suggestions).length
+ $('guide').textContent=blind?'Blind labels are final. No model hints are shown.':'Use damaged for physical damage, defective for a fault. Select all issues. A missing feature is not a missing delivery.'
+}
+async function load(mode){
+ if(!leave())return
+ const list=await api('reviews?blind='+mode)
+ rows=list;blind=mode
+ $('train').setAttribute('aria-pressed',String(!blind))
+ $('blind').setAttribute('aria-pressed',String(blind))
+ $('rank').hidden=blind
+ pos=Math.max(0,rows.findIndex(r=>!r.saved));draw()
+}
+async function submit(exclude){
+ const r=rows[pos],language=$('language').value
+ const aspects={}
+ if(!language&&!exclude)throw Error('Choose the review language.')
+ if(exclude&&!confirm('Exclude this review from training and evaluation?'))return
+ if(!exclude){
+  for(const k of cfg.labels)if($('a_'+k).value)aspects[k]=$('a_'+k).value
+  if(!Object.keys(aspects).length)throw Error('Choose at least one aspect and sentiment.')
+  if((aspects.other||aspects.insufficient_information)&&Object.keys(aspects).length>1)throw Error('Use a fallback category alone.')
+ }
+ const saved=await api('save',{id:r.id,revision:r.saved?.revision||0,language:language||'unclear',aspects,exclude})
+ if(blind){rows.splice(pos,1);if(pos>=rows.length)pos=0}
+ else{r.saved=saved;for(let i=1;i<=rows.length;i++){const j=(pos+i)%rows.length;if(!rows[j].saved){pos=j;break}}}
+ draw();statusText(exclude?'Review excluded.':'Saved locally.')
+}
+async function start(){
+ cfg=await (await fetch('/config')).json()
+ const names={en:'English',hi:'Hindi',hinglish:'Hinglish',other:'Other',unclear:'Unclear'}
+ for(const l of cfg.languages)$('language').add(new Option(names[l],l))
+ $('language').onchange=()=>dirty=true
+ $('train').onclick=guard(()=>load(false));$('blind').onclick=guard(()=>load(true))
+ $('skip').onclick=guard(()=>{if(leave()){pos=(pos+1)%rows.length;draw()}})
+ $('prev').onclick=guard(()=>{if(leave()){pos=(pos+rows.length-1)%rows.length;draw()}})
+ $('apply').onclick=guard(()=>{for(const [l,s] of Object.entries(rows[pos].suggestions))$('a_'+l).value=s;dirty=true})
+ $('save').onclick=guard(()=>submit(false));$('exclude').onclick=guard(()=>submit(true))
+ $('rank').onclick=guard(async()=>{
+  if(!leave())return
+  const ids=await api('rank',{})
+  if(!ids.length)throw Error('Need pending reviews, 20 training labels and at least two categories with three positive and three negative examples each.')
+  const order=new Map(ids.map((x,i)=>[x,i]))
+  rows.sort((a,b)=>(order.get(a.id)??999)-(order.get(b.id)??999));pos=0;draw();statusText('Least certain examples first.')
+ })
+ $('freeze').onclick=guard(async()=>{
+  if(dirty)throw Error('Save or discard your current edits first.')
+  const {version}=await api('version',{})
+  $('version').textContent='uv run --frozen python -m lab.models '+version
+  statusText('Snapshot saved. Benchmark command below.')
+ })
+ await load(false)
+}
+guard(start)()

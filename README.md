@@ -72,3 +72,5 @@ See evals/results.json. Seventy synthetic cases evaluate adapter routing, exact 
 See [worker recovery, monitoring and restore drills](docs/hardening.md) before updating an existing database. This branch starts from Phase 5. Use a separate Compose project if you already applied Phase 6.
 
 [Indian review data and annotation guide](docs/reviews.md)
+
+[Multi-label review lab and model comparison](docs/lab.md)
