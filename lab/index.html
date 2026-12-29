@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ResolveAI · Review lab</title><link rel="stylesheet" href="/style.css"><script defer src="/app.js?v=2"></script></head>
+<title>ResolveAI · Review lab</title><link rel="stylesheet" href="/style.css"><script defer src="/app.js?v=3"></script></head>
 <body>
 <header><div><b>ResolveAI</b> / Review lab</div><button id="freeze">Save dataset version</button></header>
 <main>
@@ -12,12 +12,13 @@
 <nav><button id="train" aria-pressed="true">Training</button><button id="blind">Blind evaluation</button><button id="rank">Prioritize uncertain reviews</button></nav>
 <div class="meter"><strong id="count"></strong><progress id="progress"></progress></div>
 <div class="grid">
-<section><small id="number"></small><h1>Customer review</h1><blockquote id="quote"></blockquote>
+<section><small id="number"></small><h1>Customer review</h1><label id="reader">Read review in<select id="readIn"><option value="">Original</option><option value="hi">Hindi</option><option value="en">English</option><option value="hinglish">Hinglish</option></select></label>
+<p id="translation" role="status"></p><blockquote id="quote"></blockquote>
 <div class="row"><button id="prev">← Previous</button><button id="skip">Skip →</button></div>
 <aside id="hints"><small id="hintTitle">RULE SUGGESTIONS</small><p id="suggestions"></p><button id="apply">Apply suggestions</button></aside>
 <p id="guide">Select each issue the customer mentions. Use damaged for physical harm and defective for a fault. A missing feature is not a missing delivery.</p>
 </section>
-<section id="editor"><fieldset id="languages"><legend>What language is this review written in?</legend></fieldset>
+<section id="editor"><label>Original language<select id="language"><option value="">Choose…</option></select></label>
 <p id="chosen" aria-live="polite"></p><h2>Aspects</h2>
 <p>Choose the sentiment for each aspect. Use a fallback category alone.</p>
 <div id="labels"></div>

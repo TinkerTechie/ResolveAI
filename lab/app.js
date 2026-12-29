@@ -14,11 +14,32 @@ function guard(fn){return async()=>{
 }}
 function leave(){return !dirty||confirm('Discard unsaved changes?')}
 const names={en:'English',hi:'Hindi',hinglish:'Hinglish',other:'Other',unclear:'Unclear'}
-function selectedLanguage(){return $('languages').querySelector('input:checked')?.value||''}
+function selectedLanguage(){return $('language').value}
 function chooseLanguage(code){
- for(const input of $('languages').querySelectorAll('input'))input.checked=input.value===code
- $('chosen').textContent=code?'Selected · '+names[code]:'Choose a language for this review. The original text stays unchanged.'
+ $('language').value=code
+ $('chosen').textContent='Label the original review, even when reading a translation.'
 }
+let reading=0
+async function translate(){
+ const token=++reading,r=rows[pos],target=$('readIn').value
+ $('reader').hidden=blind||!r
+ $('translation').textContent=''
+ if(!r)return
+ $('quote').textContent=r.complaint
+ if(!target||blind)return
+ $('translation').textContent='Translating locally…'
+ try{
+  const result=await api('translate',{id:r.id,target})
+  if(token!==reading)return
+  $('quote').textContent=result.text
+  $('translation').textContent='AI translation · '+names[target]+' · Select Original to compare.'
+ }catch(e){
+  if(token!==reading)return
+  $('readIn').value=''
+  $('translation').textContent='Showing original. '+e.message
+ }
+}
+$('readIn').onchange=translate
 function draw(){
  dirty=false
  const r=rows[pos],total=queue?rows.length:blind?150:300,done=total-rows.filter(x=>!x.saved).length
@@ -30,6 +51,7 @@ function draw(){
  $('number').textContent=r?(queue?queue.toUpperCase()+' · ':blind?'BLIND · ':'TRAIN · ')+r.id.slice(0,8)+(r.saved?(r.saved.exclude?' · EXCLUDED':' · SAVED'):''):''
  $('hints').hidden=blind||queue==='audit'||!r
  $('hintTitle').textContent=queue?'OLLAMA SUGGESTIONS':'RULE SUGGESTIONS'
+ translate()
  if(!r)return
  chooseLanguage(r.saved?.language||'')
  $('labels').replaceChildren()
@@ -72,12 +94,8 @@ async function submit(exclude){
 }
 async function start(){
  cfg=await (await fetch('/config')).json()
- for(const code of cfg.languages){
-  const label=document.createElement('label'),input=document.createElement('input')
-  input.type='radio';input.name='reviewLanguage';input.value=code
-  input.onchange=()=>{chooseLanguage(code);dirty=true}
-  label.append(input,names[code]);$('languages').append(label)
- }
+ for(const code of cfg.languages)$('language').add(new Option(names[code],code))
+ $('language').onchange=()=>dirty=true
  $('train').onclick=guard(()=>load(false));$('blind').onclick=guard(()=>load(true))
  $('skip').onclick=guard(()=>{if(leave()){pos=(pos+1)%rows.length;draw()}})
  $('prev').onclick=guard(()=>{if(leave()){pos=(pos+rows.length-1)%rows.length;draw()}})

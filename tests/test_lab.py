@@ -26,6 +26,17 @@ def test_workflow(tmp_path, monkeypatch):
         c.headers["x-lab"] = c.get("/config").json()["nonce"]
         tr = c.get("/api/reviews").json()
         te = c.get("/api/reviews?blind=true").json()
+        monkeypatch.setattr("lab.server.render_review", lambda text, target: "नमस्ते")
+        assert c.post(
+            "/api/translate", json={"id": tr[0]["id"], "target": "hi"}
+        ).json() == {"text": "नमस्ते"}
+        assert (
+            c.post(
+                "/api/translate", json={"id": te[0]["id"], "target": "hi"}
+            ).status_code
+            == 404
+        )
+        assert c.get("/api/reviews").json() == tr
         assert (
             len(tr) == 300 and len(te) == 150 and not any(r["suggestions"] for r in te)
         )
